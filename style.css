@@ -3054,6 +3054,9 @@ body.ih-cp-selecting input::-moz-selection {
   opacity: 0.22;
   cursor: default;
 }
+.ih-me-jump-btn {
+  margin-inline-start: 4px;
+}
 .ih-me-swipes {
   display: flex;
   align-items: center;

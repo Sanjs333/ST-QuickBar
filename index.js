@@ -610,6 +610,9 @@ const defaultSettings = {
   searchTreeView: true,
   lastMgrTab: "hide",
   mgrMaximized: false,
+  mgrReverseOrder: false,
+  mgrTransferReverseOrder: false,
+  mgrBranchPreviewReverseOrder: false,
   tagCleanupProfiles: [],
   tagCleanupProfileId: "",
   showModelInChat: false,
@@ -8612,6 +8615,7 @@ function openHelpPanel() {
 
 <p class="ih-help-sub">消息编辑子页面</p>
 <p>列表中每条消息的眼睛按钮都会在面板内原地翻页打开编辑子页面，不再弹出遮罩窗口。子页面集成预览与编辑切换、上一条/下一条跳转、加入转存篮；若该楼有多个备选回复，可切换查看并分别编辑，当前显示的那条带勾选标记。</p>
+<p><b>跳转到此消息</b>：点预览顶栏上一条 / 下一条右侧的箭头可折叠面板，并定位到原聊天楼层；若消息来自其他聊天档，会先打开该档。点击悬浮球可回到预览。</p>
 <p><b>定位高亮</b>：存在搜索关键词且本条消息有命中时，顶栏的上一条 / 下一条按钮左侧会显示定位按钮与命中计数。预览模式下依次高亮匹配位置；编辑模式下直接选中编辑框内的匹配文字并滚动至可见处，移动端会同时弹出键盘。从预览切换至编辑时，编辑框自动获得焦点，并选中预览中当前定位的匹配项。</p>
 <p><b>生成配置</b>：备选栏下方独立显示该条备选生成时的 API 档案、预设与模型，切换备选时同步更新。新生成的消息会保存名称快照；旧消息缺少的档案或预设显示「未记录」，不会使用当前设置补填。</p>
 <p><b>追加备选</b>：备选行最右侧的加号按钮会给这一楼追加一条空白备选，追加后自动切到它并进入编辑。</p>
@@ -8628,7 +8632,7 @@ function openHelpPanel() {
     <li>勾选状态和滚动位置在标签页之间保留，切换标签不会丢失</li>
     <li>输入楼层号时列表会实时高亮对应消息：单条使用强调色、范围使用主题色、保留最近使用绿色</li>
     <li>每条消息的箭头按钮可一键跳转至原聊天位置</li>
-    <li>消息倒序按钮可切换列表显示方向，便于从最新消息向前浏览管理</li>
+    <li>消息倒序按钮可切换列表显示方向，便于从最新消息向前浏览管理。主列表、转存下方列表和分支消息列表各自记住排序，关闭面板或刷新后仍会恢复</li>
     <li>内置回到顶部、回到底部按钮以及楼层跳转框，输入楼层号并回车或点击跳转，列表将平滑滚动并将目标消息居中显示</li>
     <li><b>Token</b> 徽章：点击展开显示上方列表对应聊天档的总 Token 数（数字在上、tokens 在下），再次点击收起；开启后，每条消息临时显示该楼层的 Token 数</li>
     <li>采用按需渲染，大量消息时也能保持流畅</li>
@@ -10689,7 +10693,8 @@ function openHideManagerPanel() {
       ? SillyTavernScript.isGenerating()
       : sendStopController._isGeneratingNow());
   let total = chat.length;
-  let _mgrMaximized = getSettings().mgrMaximized === true;
+  const mgrSettings = getSettings();
+  let _mgrMaximized = mgrSettings.mgrMaximized === true;
 
   const sharedState = {
     selected: new Set(),
@@ -10697,7 +10702,7 @@ function openHideManagerPanel() {
     rangeMode: false,
     activeTab: "hide",
     scrollTop: 0,
-    reverseOrder: false,
+    reverseOrder: mgrSettings.mgrReverseOrder === true,
     jumpHighlight: null,
     _jumpHlTimer: null,
     showToken: false,
@@ -10721,7 +10726,7 @@ function openHideManagerPanel() {
     transferTargetFailed: false,
     _transferListLoaded: false,
     manageTarget: "upper",
-    transferReverseOrder: false,
+    transferReverseOrder: mgrSettings.mgrTransferReverseOrder === true,
     transferJumpHighlight: null,
     _transferJumpHlTimer: null,
     transferSelected: new Set(),
@@ -10768,7 +10773,7 @@ function openHideManagerPanel() {
     branchPreviewName: null,
     branchPreviewMsgs: null,
     branchPreviewLoading: false,
-    branchPreviewReverse: false,
+    branchPreviewReverse: mgrSettings.mgrBranchPreviewReverseOrder === true,
     branchPreviewJump: null,
     branchPreviewScrollTop: 0,
     _bpJumpTimer: null,
@@ -12330,6 +12335,18 @@ function openHideManagerPanel() {
     }, 0);
   });
 
+  function _mgrScrollChatToFloor(floor, chatEl = document.getElementById("chat")) {
+    if (!chatEl) return false;
+    const mesEl = chatEl.querySelector(`.mes[mesid="${floor}"]`);
+    if (mesEl) {
+      const useCenter = mesEl.getBoundingClientRect().height < chatEl.clientHeight - 40;
+      scrollChatToElement(mesEl, "smooth", useCenter);
+    } else {
+      executeSlashCommandsWithOptions(`/chat-jump ${floor}`);
+    }
+    return true;
+  }
+
   content.on("click", ".ih-mgr-msg-jump", async function (e) {
     e.stopPropagation();
     e.preventDefault();
@@ -12341,16 +12358,7 @@ function openHideManagerPanel() {
       return;
     }
     if (!(await requestCloseDialog())) return;
-    const chatEl = document.getElementById("chat");
-    if (!chatEl) return;
-    const mesEl = chatEl.querySelector(`.mes[mesid="${floor}"]`);
-    if (mesEl) {
-      const r = mesEl.getBoundingClientRect();
-      const useCenter = r.height < chatEl.clientHeight - 40;
-      scrollChatToElement(mesEl, "smooth", useCenter);
-    } else {
-      executeSlashCommandsWithOptions(`/chat-jump ${floor}`);
-    }
+    if (!_mgrScrollChatToFloor(floor)) return;
     toastr.info(`已跳转到楼层 ${floor}`, "", { timeOut: 1000 });
   });
   content.on("click", ".ih-mgr-msg-edit", function (e) {
@@ -12492,6 +12500,8 @@ function openHideManagerPanel() {
   content.find("#ih_mgr_reverse_order").on("click", () => {
     if (sharedState.manageTarget === "lower") {
       sharedState.transferReverseOrder = !sharedState.transferReverseOrder;
+      getSettings().mgrTransferReverseOrder = sharedState.transferReverseOrder;
+      saveSettingsDebounced();
       const tl = content.find("#ih_mgr_transfer_target_list")[0];
       if (tl) tl.scrollTop = 0;
       renderTransferTarget();
@@ -12501,6 +12511,8 @@ function openHideManagerPanel() {
       return;
     }
     sharedState.reverseOrder = !sharedState.reverseOrder;
+    getSettings().mgrReverseOrder = sharedState.reverseOrder;
+    saveSettingsDebounced();
     sharedState.scrollTop = 0;
     vlistEl.scrollTop = 0;
     refreshList();
@@ -13995,13 +14007,7 @@ function openHideManagerPanel() {
         const current = _getTransferChar();
         if (!current || current.avatar !== info.avatar || !_sameTransferFile(file, current.chatFile)) return;
         const chatEl = document.getElementById("chat");
-        if (!chatEl) return;
-        const mesEl = chatEl.querySelector('.mes[mesid="' + floor + '"]');
-        if (mesEl) {
-          scrollChatToElement(mesEl, "smooth", mesEl.getBoundingClientRect().height < chatEl.clientHeight - 40);
-        } else {
-          executeSlashCommandsWithOptions("/chat-jump " + floor);
-        }
+        if (!_mgrScrollChatToFloor(floor, chatEl)) return;
         if (flashCount > 0) {
           setTimeout(() => {
             if (_mgrClosed || !_isCurrentTransferFile(file) || _getTransferChar()?.avatar !== info.avatar) return;
@@ -15344,6 +15350,10 @@ function openHideManagerPanel() {
       '<button class="ih-me-nav-btn" id="ih_me_next"' +
       (nb.next === null ? " disabled" : "") +
       ' title="下一条"><i class="fa-solid fa-chevron-down"></i></button>';
+    if (ev.mode === "preview") {
+      const jumpLabel = ev.file ? "打开此聊天档并跳转到此消息" : "跳转到此消息";
+      html += `<button type="button" class="ih-me-nav-btn ih-me-jump-btn" id="ih_me_jump" title="${jumpLabel}" aria-label="${jumpLabel}"><i class="fa-solid fa-location-arrow" aria-hidden="true"></i></button>`;
+    }
     html += "</span>";
     html += "</div>";
     const _meSwipeArr =
@@ -19162,7 +19172,6 @@ function openHideManagerPanel() {
     sharedState.branchPreviewName = name;
     sharedState.branchPreviewMsgs = null;
     sharedState.branchPreviewLoading = true;
-    sharedState.branchPreviewReverse = false;
     sharedState.branchPreviewJump = null;
     sharedState.branchPreviewScrollTop = 0;
     _branchSyncView();
@@ -20111,6 +20120,24 @@ function openHideManagerPanel() {
     _meGoto(_meNeighbors().next);
   });
 
+  content.on("click", "#ih_me_jump", async function () {
+    const ev = sharedState.editView;
+    if (!ev || ev.mode !== "preview" || sharedState.transferBusy || _tagCleanupManager?.isBusy()) return;
+    const { file, floor } = ev;
+    if (!_meGetMsgs(file)?.[floor]) {
+      toastr.warning("这条消息已不存在", "", { timeOut: 1800 });
+      return;
+    }
+    if (file && !_isCurrentTransferFile(file)) {
+      await _openTransferChatAt(file, floor);
+      return;
+    }
+    _mgrFold();
+    if (_mgrScrollChatToFloor(floor)) {
+      toastr.info(`已跳转到楼层 ${floor}`, "", { timeOut: 1000 });
+    }
+  });
+
   content.on("click", ".ih-me-swipe", async function () {
     const i = parseInt($(this).attr("data-swipe"));
     if (isNaN(i)) return;
@@ -20812,6 +20839,8 @@ function openHideManagerPanel() {
 
   content.on("click", "#ih_bp_reverse", function () {
     sharedState.branchPreviewReverse = !sharedState.branchPreviewReverse;
+    getSettings().mgrBranchPreviewReverseOrder = sharedState.branchPreviewReverse;
+    saveSettingsDebounced();
     sharedState.branchPreviewScrollTop = 0;
     const el = content.find("#ih_bp_list")[0];
     if (el) el.scrollTop = 0;
@@ -27637,6 +27666,9 @@ async function loadSettings() {
   if (s.searchTreeView === undefined) s.searchTreeView = true;
   if (!IH_MGR_TAB_KEYS.includes(s.lastMgrTab)) s.lastMgrTab = "hide";
   if (typeof s.mgrMaximized !== "boolean") s.mgrMaximized = false;
+  if (typeof s.mgrReverseOrder !== "boolean") s.mgrReverseOrder = false;
+  if (typeof s.mgrTransferReverseOrder !== "boolean") s.mgrTransferReverseOrder = false;
+  if (typeof s.mgrBranchPreviewReverseOrder !== "boolean") s.mgrBranchPreviewReverseOrder = false;
   if (s.showModelInChat === undefined) s.showModelInChat = false;
   if (s.disableSmoothScroll === undefined) s.disableSmoothScroll = false;
   if (s.enabled === undefined) s.enabled = true;

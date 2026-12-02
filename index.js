@@ -20989,7 +20989,11 @@ function doChatClose() {
   } catch (e) {
     hasChat = this_chid !== undefined;
   }
-  if (!hasChat) {
+  // Temporary Assistant chats have neither a character ID nor a group ID.
+  const { neutralCharacterName } = SillyTavernScript;
+  const isTemporaryChat =
+    !!neutralCharacterName && SillyTavernScript.name2 === neutralCharacterName;
+  if (!hasChat && !isTemporaryChat) {
     toastr.info("当前没有打开的聊天", "", { timeOut: 1200 });
     return;
   }

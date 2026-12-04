@@ -236,6 +236,11 @@ const presetEntryNavigator = createPresetEntryNavigator({
   },
 });
 
+const SEND_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M21.1 2.1Q22.7 1.4 22.2 3.1L16.9 21Q16.5 22.4 15.4 21.4L10.8 17.3Q10.3 16.8 10.8 16.3L17.4 7.6L8.5 14.2Q8 14.6 7.4 14.4L2.3 12.7Q.8 12.2 2.2 11.5Z"/></svg>';
+const STOP_ICON_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><rect x="2" y="2" width="20" height="20" rx="2"/></svg>';
+
 const BUTTON_DEFS = {
   undo: { label: "撤回", icon: "fa-solid fa-rotate-left", text: null },
   redo: { label: "重做", icon: "fa-solid fa-rotate-right", text: null },
@@ -404,8 +409,7 @@ const BUTTON_DEFS = {
   },
   sendStop: {
     label: "发送/中止",
-    icon: "fa-solid fa-paper-plane",
-    text: null,
+    iconHtml: SEND_ICON_SVG,
   },
   resetFloatingBall: {
     label: "重置悬浮球位置",
@@ -448,39 +452,6 @@ function isInputButton(key) {
   if (INPUT_BUTTON_KEYS.has(key)) return true;
   if (key.startsWith("custom_")) return true;
   return false;
-}
-
-function ensureFeatherLoaded() {
-  if (window.feather) return;
-  if (window._ihFeatherLoading) return;
-  window._ihFeatherLoading = true;
-  const s = document.createElement("script");
-  s.src =
-    "https://cdn.jsdelivr.net/npm/feather-icons@4.29.2/dist/feather.min.js";
-  s.async = true;
-  s.onload = function () {
-    window._ihFeatherLoading = false;
-    try {
-      sendStopController._update();
-    } catch (e) {}
-  };
-  s.onerror = function () {
-    window._ihFeatherLoading = false;
-  };
-  document.head.appendChild(s);
-}
-
-function getFeatherSendSvg() {
-  try {
-    if (window.feather && window.feather.icons && window.feather.icons.send) {
-      return window.feather.icons.send.toSvg({
-        width: "1em",
-        height: "1em",
-        "stroke-width": 2,
-      });
-    }
-  } catch (e) {}
-  return '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-send"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 15 22 2"></polygon></svg>';
 }
 
 let _lastFocusedEditable = null;
@@ -1357,7 +1328,7 @@ const sendStopController = {
 
   _update() {
     const gen = this._isGeneratingNow();
-    const html = gen ? '<i class="fa-solid fa-stop"></i>' : getFeatherSendSvg();
+    const html = gen ? STOP_ICON_SVG : SEND_ICON_SVG;
     const title = gen ? "停止生成" : "发送";
     const sel =
       "#input_send_stop_btn, " +
@@ -5697,11 +5668,9 @@ function getButtonDisplayHtml(key) {
     if (cb.display) return ihEscapeHtml(cb.display);
     return '<i class="fa-solid fa-user-tag"></i>';
   }
-  if (key === "sendStop") {
-    return getFeatherSendSvg();
-  }
   const def = BUTTON_DEFS[key];
   if (!def) return "?";
+  if (def.iconHtml) return def.iconHtml;
   if (def.icon) return `<i class="${def.icon}"></i>`;
   return def.text || "?";
 }
@@ -8514,7 +8483,7 @@ function openHelpPanel() {
     <li><i class="fa-solid fa-pencil"></i> <b>编辑最后消息</b>：自动滚动至末尾并进入编辑模式，等同于自动点击该消息的编辑按钮</li>
     <li><i class="fa-solid fa-rotate"></i> <b>重新生成</b>：重新生成最后一条 AI 回复</li>
     <li><i class="fa-solid fa-shuffle"></i> <b>生成备选回复</b>：为最后一条 AI 消息生成一条新的备选回复（Swipe）</li>
-    <li><i class="fa-solid fa-paper-plane"></i> <b>发送 / 中止</b>：发送和停止合并为一个按钮。空闲时显示发送图标，点击等同于点击酒馆原生发送按钮，将输入框内容发送出去；AI 生成中时自动切换为停止图标并高亮，点击即中止生成。图标会实时跟随酒馆状态自动切换。默认关闭，可在<q>「按钮管理」</q>中启用。</li>
+    <li>${SEND_ICON_SVG} <b>发送 / 中止</b>：发送和停止合并为一个按钮。空闲时显示发送图标，点击等同于点击酒馆原生发送按钮，将输入框内容发送出去；AI 生成中时自动切换为停止图标并高亮，点击即中止生成。图标会实时跟随酒馆状态自动切换。默认关闭，可在<q>「按钮管理」</q>中启用。</li>
 </ul>
 
 <p class="ih-help-sub"><i class="fa-solid fa-trash-arrow-up"></i> 撤回删除</p>
@@ -23995,6 +23964,7 @@ function openFolderDropdown(folderBtn, fi, fromFloating) {
       ? _fdOpenDialogs[_fdOpenDialogs.length - 1]
       : document.body;
   $(_fdHost).append(dropdown);
+  sendStopController._update();
   syncToolbarButtonStyles(dropdown);
   syncDialogTheme(dropdown[0]);
   [
@@ -24117,6 +24087,7 @@ function openCharDropdown(anchorBtn, fromFloating) {
       ? _cdOpenDialogs[_cdOpenDialogs.length - 1]
       : document.body;
   $(_cdHost).append(dropdown);
+  sendStopController._update();
   syncToolbarButtonStyles(dropdown);
   syncDialogTheme(dropdown[0]);
   [
@@ -28400,7 +28371,6 @@ jQuery(async () => {
         }
     `;
   document.head.appendChild(hiddenCSS);
-  ensureFeatherLoaded();
   extension_settings[extensionName] = extension_settings[extensionName] || {};
   const settingsHtml = await $.get(`${extensionFolderPath}/settings.html`);
   $("#extensions_settings2").prepend(settingsHtml);
@@ -28547,7 +28517,7 @@ jQuery(async () => {
     const sendStopBtn = $(
       '<button id="input_send_stop_btn" class="input-helper-btn" title="发送"></button>',
     );
-    sendStopBtn.html(getFeatherSendSvg());
+    sendStopBtn.html(SEND_ICON_SVG);
     $("#input_helper_toolbar").append(sendStopBtn);
   }
 

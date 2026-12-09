@@ -638,6 +638,7 @@ const defaultSettings = {
   floatingEditorEnabled: true,
   floatingEditorGeometry: null,
   toolbarBtnSize: 12,
+  toolbarIconSize: null,
   lastSeenChangelogVersion: "",
   autoCheckUpdate: true,
   autoReloadAfterUpdate: true,
@@ -674,6 +675,7 @@ const defaultSettings = {
     transparentBall: false,
     ballOpacity: null,
     buttonSize: 12,
+    iconSize: null,
     panelWidth: 0,
     panelMaxHeight: 0,
     followTheme: true,
@@ -5423,13 +5425,13 @@ ${baseReset} {
     background-repeat: unset !important;
     background-position: unset !important;
     vertical-align: unset !important;
-    font-size: 11px !important;
+    font-size: inherit !important;
     color: inherit !important;
 }
 ${iReset} {
     font-family: "Font Awesome 6 Free" !important;
     font-weight: 900 !important;
-    font-size: 11px !important;
+    font-size: var(--ih-button-icon-size, 11px) !important;
     color: inherit !important;
     filter: none !important;
     background: none !important;
@@ -7495,7 +7497,7 @@ function openBeautyPromptPanel() {
   }
 }
 
-const EXTENSION_VERSION = "3.4.0";
+const EXTENSION_VERSION = "3.4.2";
 
 const EXTENSION_FOLDER_NAME = (() => {
   try {
@@ -8331,9 +8333,8 @@ const CHANGELOG_VERSION = EXTENSION_VERSION;
 const CHANGELOG_HTML = `
 <h4 style="margin:14px 0 6px;font-size:13px;color:var(--SmartThemeQuoteColor,cornflowerblue);">v${CHANGELOG_VERSION}</h4>
 <ul style="margin:4px 0 14px;padding-left:18px;font-size:12px;line-height:1.75;">
-  <li><b>消息管理新增标签及内容删除</b>：支持按楼层范围或多选楼层删除指定起止标记及其中内容，可同时处理其他备选回复，清理后保留消息楼层。</li>
-  <li><b>新增标签配置与删除预览</b>：支持多规则配置及新建、编辑、保存、删除；预览可切换查看删除标记与清理后内容，并逐条浏览。</li>
-  <li><b>完善保存反馈并更新使用说明</b>：沿用删除确认设置与 5 分钟撤回；聊天或正文变化时需重新预览，保存结果未确认时可重试保存。</li>
+  <li>新增图标大小设置，支持跟随按钮或自定义，工具栏与悬浮面板可分别配置。</li>
+  <li>修复文件夹内按钮及 FA 图标未随大小设置同步缩放的问题。</li>
 </ul>
 `;
 
@@ -8408,7 +8409,7 @@ function openHelpPanel() {
 <p>非固定模式下，刷新页面不会自动展开工具栏；点击或开始操作输入框后展开，离开后自动收起。可在设置面板顶部开启<q>「工具栏固定展开」</q>使其始终保持展开状态。</p>
 <p><b>移动端开合手势</b>：点击输入框时工具栏会展开。在工具栏上向上滑动可展开、向下滑动可收起并收回键盘，便于单手操作。</p>
 <p><b>双栏模式</b>：在设置中开启后，工具栏会拆成两行——符号类按钮一行、功能类按钮一行，各自可横向滑动。可通过<q>「栏位顺序」</q>选择哪一行在上。</p>
-<p><b>按钮大小</b>：设置中的<q>「按钮大小」</q>滑块可调整工具栏按钮字号（8~24px），图标会同步缩放。悬浮面板的按钮大小另有独立设置，两者互不影响。</p>
+<p><b>按钮大小</b>：设置中的<q>「按钮大小」</q>滑块可调整工具栏按钮字号（8~24px）。<q>「图标大小」</q>默认跟随按钮，选择<q>「自定义」</q>后可单独调整图标字号（8~32px）。文件夹内的按钮沿用所属工具栏或悬浮面板的设置；悬浮面板的按钮和图标大小可独立配置。</p>
 
 <div class="ih-help-h4"><i class="fa-solid fa-globe"></i> 外部输入框支持</div>
 <p>工具栏不仅作用于聊天输入框。先聚焦要编辑的区域，再使用符号按钮、撤回/重做或查找替换；支持以下位置：</p>
@@ -8774,6 +8775,7 @@ function openHelpPanel() {
     <li>面板按钮列表（按钮内容及排列顺序）</li>
     <li>面板方向（竖向 / 横向 / 自定义）</li>
     <li>面板按钮大小</li>
+    <li>面板图标大小（跟随按钮或自定义）</li>
     <li>面板宽度</li>
     <li>面板最大高度</li>
 </ul>
@@ -21980,6 +21982,8 @@ const floatingPanelController = {
   },
   _applyButtonSize(el, size) {
     el.style.setProperty("flex-shrink", "0", "important");
+    const iconSize = ihResolveIconSize(getSettings().floatingPanel.iconSize, size);
+    ihApplyButtonIconSize(el, iconSize);
 
     const pv = Math.max(2, Math.round(size * 0.25));
     let ph = Math.max(4, Math.round(size * 0.5));
@@ -22023,9 +22027,6 @@ const floatingPanelController = {
       el.style.setProperty("line-height", "1.25", "important");
       el.style.setProperty("text-align", "center", "important");
     }
-    el.querySelectorAll("i").forEach(function (icon) {
-      icon.style.setProperty("font-size", size + "px", "important");
-    });
   },
   _updateBallImage() {
     if (!this._ballEl) return;
@@ -24042,6 +24043,7 @@ function openFolderDropdown(folderBtn, fi, fromFloating) {
   $(_fdHost).append(dropdown);
   sendStopController._update();
   syncToolbarButtonStyles(dropdown);
+  applyDropdownButtonSize(dropdown[0], fromFloating);
   syncDialogTheme(dropdown[0]);
   [
     "click",
@@ -24165,6 +24167,7 @@ function openCharDropdown(anchorBtn, fromFloating) {
   $(_cdHost).append(dropdown);
   sendStopController._update();
   syncToolbarButtonStyles(dropdown);
+  applyDropdownButtonSize(dropdown[0], fromFloating);
   syncDialogTheme(dropdown[0]);
   [
     "click",
@@ -24261,16 +24264,52 @@ function doToggleCharDropdown(anchorBtn, fromFloating) {
 }
 const IH_NARROW_TEXT_BUTTONS = new Set(["「」", "『』", "《》"]);
 
-function applyToolbarButtonSize() {
-  const size = getSettings().toolbarBtnSize || 12;
-  const toolbar = document.getElementById("input_helper_toolbar");
-  if (!toolbar) return;
+function ihNormalizeIconSize(value) {
+  const size = parseInt(value, 10);
+  return Number.isFinite(size) ? Math.max(8, Math.min(32, size)) : null;
+}
+
+function ihResolveIconSize(value, buttonSize) {
+  return ihNormalizeIconSize(value) ?? buttonSize;
+}
+
+function ihApplyButtonIconSize(btn, size) {
+  btn.style.setProperty("--ih-button-icon-size", `${size}px`);
+  btn.querySelectorAll("i").forEach((icon) => {
+    icon.style.setProperty("font-size", `${size}px`, "important");
+  });
+}
+
+function syncToolbarIconSizeSettings() {
+  const settings = getSettings();
+  const customSize = ihNormalizeIconSize(settings.toolbarIconSize);
+  const size = customSize ?? settings.toolbarBtnSize ?? 12;
+  $("#toolbar_icon_size_mode").val(customSize === null ? "follow" : "custom");
+  $("#toolbar_icon_size_row").toggle(customSize !== null);
+  $("#toolbar_icon_size, #toolbar_icon_size_input").val(size);
+}
+
+function applyDropdownButtonSize(dropdown, fromFloating) {
+  dropdown.dataset.sizeSource = fromFloating ? "floating" : "toolbar";
+  if (fromFloating) {
+    const size = getSettings().floatingPanel.buttonSize || 12;
+    dropdown.querySelectorAll(".input-helper-btn").forEach((btn) => {
+      floatingPanelController._applyButtonSize(btn, size);
+    });
+  } else {
+    applyToolbarButtonSizeTo(dropdown, getSettings().toolbarBtnSize || 12);
+  }
+}
+
+function applyToolbarButtonSizeTo(container, size) {
+  const iconSize = ihResolveIconSize(getSettings().toolbarIconSize, size);
   const pv = Math.max(2, Math.round(size * 0.25));
   const ph = Math.max(4, Math.round(size * 0.5));
   const textSize = Math.max(8, size - 1);
-  toolbar
+  container
     .querySelectorAll(".input-helper-btn, .custom-symbol-button")
     .forEach((btn) => {
+      ihApplyButtonIconSize(btn, iconSize);
       const hasIcon = !!btn.querySelector("i, svg");
       const shouldNarrow =
         !hasIcon && IH_NARROW_TEXT_BUTTONS.has((btn.textContent || "").trim());
@@ -24279,9 +24318,6 @@ function applyToolbarButtonSize() {
         (hasIcon ? size : textSize) + "px",
         "important",
       );
-      btn.querySelectorAll("i").forEach((icon) => {
-        icon.style.setProperty("font-size", size + "px", "important");
-      });
       if (shouldNarrow) {
         btn.style.setProperty("letter-spacing", "-1px", "important");
         btn.style.setProperty("padding", "3px", "important");
@@ -24292,7 +24328,16 @@ function applyToolbarButtonSize() {
         btn.style.setProperty("padding", `${pv}px ${ph}px`, "important");
       }
     });
-  updateToolbarMaxHeight();
+}
+
+function applyToolbarButtonSize() {
+  const size = getSettings().toolbarBtnSize || 12;
+  const toolbar = document.getElementById("input_helper_toolbar");
+  if (toolbar) applyToolbarButtonSizeTo(toolbar, size);
+  document
+    .querySelectorAll('.ih-folder-dropdown-portal[data-size-source="toolbar"]')
+    .forEach((dropdown) => applyToolbarButtonSizeTo(dropdown, size));
+  if (toolbar) updateToolbarMaxHeight();
 }
 
 function toolbarHasVisibleButtons() {
@@ -24901,6 +24946,7 @@ function getPanelProfileData() {
     buttons: [...(fp.buttons || [])],
     orientation: fp.orientation || "vertical",
     buttonSize: fp.buttonSize || 12,
+    iconSize: ihNormalizeIconSize(fp.iconSize),
     panelWidth: fp.panelWidth || 0,
     panelMaxHeight: fp.panelMaxHeight || 0,
   };
@@ -24920,6 +24966,7 @@ function _isPanelProfileDirty() {
   }
   if ((saved.orientation || "vertical") !== cur.orientation) return true;
   if ((saved.buttonSize || 12) !== cur.buttonSize) return true;
+  if (ihNormalizeIconSize(saved.iconSize) !== cur.iconSize) return true;
   if ((saved.panelWidth || 0) !== cur.panelWidth) return true;
   if ((saved.panelMaxHeight || 0) !== cur.panelMaxHeight) return true;
   return false;
@@ -24930,6 +24977,7 @@ function applyPanelProfileData(data) {
   fp.buttons = [...(data.buttons || [])];
   fp.orientation = data.orientation || "vertical";
   fp.buttonSize = data.buttonSize || 12;
+  fp.iconSize = ihNormalizeIconSize(data.iconSize);
   fp.panelWidth = data.panelWidth || 0;
   fp.panelMaxHeight = data.panelMaxHeight || 0;
 }
@@ -24942,6 +24990,7 @@ function createPanelProfile(name) {
     buttons: [],
     orientation: fp.orientation || "vertical",
     buttonSize: 12,
+    iconSize: null,
     panelWidth: 0,
     panelMaxHeight: 0,
   };
@@ -24949,6 +24998,7 @@ function createPanelProfile(name) {
   fp.currentPanelProfileIndex = fp.panelProfiles.length - 1;
   fp.buttons = [];
   fp.buttonSize = 12;
+  fp.iconSize = null;
   saveSettingsDebounced();
   renderFloatingPanelSettings();
   floatingPanelController.refresh();
@@ -25010,12 +25060,14 @@ function deletePanelProfile(index) {
       buttons: [],
       orientation: fp.orientation || "vertical",
       buttonSize: 12,
+      iconSize: null,
       panelWidth: 0,
       panelMaxHeight: 0,
     });
     fp.currentPanelProfileIndex = 0;
     fp.buttons = [];
     fp.buttonSize = 12;
+    fp.iconSize = null;
   } else if (wasCurrent) {
     const newIndex = Math.min(index, fp.panelProfiles.length - 1);
     fp.currentPanelProfileIndex = newIndex;
@@ -25189,6 +25241,21 @@ function renderFloatingPanelSettings() {
                     <input type="number" id="ih_fp_btn_size_input" min="10" max="30" value="${fp.buttonSize || 12}" style="width:48px;padding:3px 4px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;background:var(--SmartThemeBlurTintColor);color:var(--SmartThemeBodyColor);font-size:11px;text-align:center;" />
                     <span style="font-size:11px;flex-shrink:0;opacity:0.6;">px</span>
                 </div>
+                <div class="ih-switch-row ih-icon-size-mode-row">
+                    <label class="ih-switch-label" for="ih_fp_icon_size_mode">
+                        <i class="fa-solid fa-icons"></i> 图标大小
+                    </label>
+                    <select id="ih_fp_icon_size_mode" class="ih-icon-size-mode">
+                        <option value="follow" ${ihNormalizeIconSize(fp.iconSize) === null ? "selected" : ""}>跟随按钮</option>
+                        <option value="custom" ${ihNormalizeIconSize(fp.iconSize) !== null ? "selected" : ""}>自定义</option>
+                    </select>
+                </div>
+                <div id="ih_fp_icon_size_row" class="ih-hm-row ih-icon-size-control" style="display:${ihNormalizeIconSize(fp.iconSize) === null ? "none" : "flex"};">
+                    <label for="ih_fp_icon_size" style="font-size:11px;flex-shrink:0;">图标字号</label>
+                    <input type="range" id="ih_fp_icon_size" min="8" max="32" step="1" value="${ihResolveIconSize(fp.iconSize, fp.buttonSize || 12)}" aria-label="面板图标字号" />
+                    <input type="number" id="ih_fp_icon_size_input" class="ih-icon-size-input" min="8" max="32" step="1" value="${ihResolveIconSize(fp.iconSize, fp.buttonSize || 12)}" aria-label="面板图标字号数值" />
+                    <span class="ih-speed-unit">px</span>
+                </div>
             </div>
             <div class="ih-hm-group" style="padding-top:0;margin-top:-4px;">
                 <div class="ih-hm-group-label">面板尺寸</div>
@@ -25308,8 +25375,18 @@ function renderFloatingPanelSettings() {
     getSettings().floatingPanel.buttonSize = val;
     $("#ih_fp_btn_size").val(val);
     $("#ih_fp_btn_size_input").val(val);
+    if (ihNormalizeIconSize(getSettings().floatingPanel.iconSize) === null) {
+      $("#ih_fp_icon_size, #ih_fp_icon_size_input").val(val);
+    }
     saveSettingsDebounced();
+    _updatePanelButtonSizes();
+  }
+  function _updatePanelButtonSizes() {
+    const val = getSettings().floatingPanel.buttonSize || 12;
     const panel = floatingPanelController._panelEl;
+    document
+      .querySelectorAll('.ih-folder-dropdown-portal[data-size-source="floating"]')
+      .forEach((dropdown) => applyDropdownButtonSize(dropdown, true));
     if (panel && panel.length) {
       const ctrl = floatingPanelController;
       panel.find(".ih-fp-btn").each(function () {
@@ -25351,6 +25428,26 @@ function renderFloatingPanelSettings() {
   });
   container.on("input change", "#ih_fp_btn_size_input", function () {
     _applyBtnSizeLive($(this).val());
+  });
+  container.on("change", "#ih_fp_icon_size_mode", function () {
+    const fp = getSettings().floatingPanel;
+    fp.iconSize = $(this).val() === "custom"
+      ? ihResolveIconSize(fp.iconSize, fp.buttonSize || 12)
+      : null;
+    $("#ih_fp_icon_size_row").toggle(fp.iconSize !== null);
+    $("#ih_fp_icon_size, #ih_fp_icon_size_input").val(
+      ihResolveIconSize(fp.iconSize, fp.buttonSize || 12),
+    );
+    saveSettingsDebounced();
+    _updatePanelButtonSizes();
+  });
+  container.on("input change", "#ih_fp_icon_size, #ih_fp_icon_size_input", function () {
+    const size = ihNormalizeIconSize($(this).val());
+    if (size === null) return;
+    getSettings().floatingPanel.iconSize = size;
+    $("#ih_fp_icon_size, #ih_fp_icon_size_input").val(size);
+    saveSettingsDebounced();
+    _updatePanelButtonSizes();
   });
   function _applyPanelWidthLive(rawVal) {
     let val = parseInt(rawVal);
@@ -27706,6 +27803,7 @@ async function loadSettings() {
   if (s.unlockSwipes === undefined) s.unlockSwipes = false;
   if (s.toolbarPinned === undefined) s.toolbarPinned = false;
   if (s.toolbarBtnSize === undefined) s.toolbarBtnSize = 12;
+  s.toolbarIconSize = ihNormalizeIconSize(s.toolbarIconSize);
   if (s.pagingScrollRatio === undefined) s.pagingScrollRatio = 0.93;
   if (s.autoScrollSpeed === undefined) s.autoScrollSpeed = 50;
   if (s.autoScrollToAiOnStream === undefined) s.autoScrollToAiOnStream = false;
@@ -27767,6 +27865,7 @@ async function loadSettings() {
   if (s.floatingPanel.followTheme === undefined)
     s.floatingPanel.followTheme = true;
   if (s.floatingPanel.buttonSize === undefined) s.floatingPanel.buttonSize = 12;
+  s.floatingPanel.iconSize = ihNormalizeIconSize(s.floatingPanel.iconSize);
   if (s.floatingPanel.panelWidth === undefined) s.floatingPanel.panelWidth = 0;
   if (s.floatingPanel.panelMaxHeight === undefined)
     s.floatingPanel.panelMaxHeight = 0;
@@ -27782,6 +27881,7 @@ async function loadSettings() {
       buttons: [...(s.floatingPanel.buttons || [])],
       orientation: s.floatingPanel.orientation || "vertical",
       buttonSize: s.floatingPanel.buttonSize || 12,
+      iconSize: ihNormalizeIconSize(s.floatingPanel.iconSize),
       panelWidth: s.floatingPanel.panelWidth || 0,
       panelMaxHeight: s.floatingPanel.panelMaxHeight || 0,
     });
@@ -27791,6 +27891,7 @@ async function loadSettings() {
     if (profile.panelWidth === undefined) profile.panelWidth = 0;
     if (profile.panelMaxHeight === undefined) profile.panelMaxHeight = 0;
     if (profile.buttonSize === undefined) profile.buttonSize = 12;
+    profile.iconSize = ihNormalizeIconSize(profile.iconSize);
     if (profile.orientation === undefined) profile.orientation = "vertical";
     if (!Array.isArray(profile.buttons)) profile.buttons = [];
   });
@@ -27822,6 +27923,7 @@ async function loadSettings() {
   );
   $("#toolbar_btn_size").val(s.toolbarBtnSize);
   $("#toolbar_btn_size_input").val(s.toolbarBtnSize);
+  syncToolbarIconSizeSettings();
   $("#auto_scroll_speed").val(s.autoScrollSpeed || 50);
   $("#auto_scroll_speed_input").val(s.autoScrollSpeed || 50);
   $("#paging_scroll_ratio").val(
@@ -28787,6 +28889,7 @@ jQuery(async () => {
     val = Math.max(8, Math.min(24, val));
     getSettings().toolbarBtnSize = val;
     $("#toolbar_btn_size_input").val(val);
+    syncToolbarIconSizeSettings();
     saveSettingsDebounced();
     applyToolbarButtonSize();
   });
@@ -28798,6 +28901,26 @@ jQuery(async () => {
     $(this).val(val);
     getSettings().toolbarBtnSize = val;
     $("#toolbar_btn_size").val(Math.max(10, Math.min(20, val)));
+    syncToolbarIconSizeSettings();
+    saveSettingsDebounced();
+    applyToolbarButtonSize();
+  });
+
+  $(document).on("change", "#toolbar_icon_size_mode", function () {
+    const settings = getSettings();
+    settings.toolbarIconSize = $(this).val() === "custom"
+      ? ihResolveIconSize(settings.toolbarIconSize, settings.toolbarBtnSize || 12)
+      : null;
+    syncToolbarIconSizeSettings();
+    saveSettingsDebounced();
+    applyToolbarButtonSize();
+  });
+
+  $(document).on("input change", "#toolbar_icon_size, #toolbar_icon_size_input", function () {
+    const size = ihNormalizeIconSize($(this).val());
+    if (size === null) return;
+    getSettings().toolbarIconSize = size;
+    syncToolbarIconSizeSettings();
     saveSettingsDebounced();
     applyToolbarButtonSize();
   });

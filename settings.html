@@ -250,6 +250,27 @@
               /><span class="ih-speed-unit">px</span>
             </div>
           </div>
+          <div class="ih-switch-row ih-icon-size-mode-row">
+            <label class="ih-switch-label" for="toolbar_icon_size_mode">
+              <i class="fa-solid fa-icons"></i>
+              图标大小
+            </label>
+            <select id="toolbar_icon_size_mode" class="ih-icon-size-mode">
+              <option value="follow">跟随按钮</option>
+              <option value="custom">自定义</option>
+            </select>
+          </div>
+          <div id="toolbar_icon_size_row" class="ih-switch-row ih-speed-row" style="display: none">
+            <label class="ih-switch-label" for="toolbar_icon_size">
+              <i class="fa-solid fa-text-height"></i>
+              图标字号
+            </label>
+            <div class="ih-speed-control">
+              <input id="toolbar_icon_size" type="range" min="8" max="32" step="1" value="12" aria-label="图标字号" />
+              <input id="toolbar_icon_size_input" class="ih-icon-size-input" type="number" min="8" max="32" step="1" value="12" aria-label="图标字号数值" />
+              <span class="ih-speed-unit">px</span>
+            </div>
+          </div>
           <div class="ih-switch-row ih-speed-row">
             <label class="ih-switch-label">
               <i class="fa-solid fa-gauge-high"></i>

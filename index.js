@@ -25235,11 +25235,14 @@ function renderFloatingPanelSettings() {
                 </div>
             </div>
             <div class="ih-hm-group" id="ih_fp_btn_size_group">
-                <div class="ih-hm-group-label">面板按钮大小</div>
-                <div class="ih-hm-row" style="gap:6px;align-items:center;">
+                <div class="ih-size-settings">
+                <div class="ih-switch-row">
+                    <label class="ih-switch-label" for="ih_fp_btn_size">面板按钮大小</label>
+                    <div class="ih-speed-control" style="min-width:0;">
                     <input type="range" id="ih_fp_btn_size" min="10" max="30" value="${fp.buttonSize || 12}" style="flex:1;min-width:80px;accent-color:var(--SmartThemeQuoteColor,cornflowerblue);" />
                     <input type="number" id="ih_fp_btn_size_input" min="10" max="30" value="${fp.buttonSize || 12}" style="width:48px;padding:3px 4px;border:1px solid var(--SmartThemeBorderColor);border-radius:4px;background:var(--SmartThemeBlurTintColor);color:var(--SmartThemeBodyColor);font-size:11px;text-align:center;" />
                     <span style="font-size:11px;flex-shrink:0;opacity:0.6;">px</span>
+                    </div>
                 </div>
                 <div class="ih-switch-row ih-icon-size-mode-row">
                     <label class="ih-switch-label" for="ih_fp_icon_size_mode">
@@ -25250,11 +25253,14 @@ function renderFloatingPanelSettings() {
                         <option value="custom" ${ihNormalizeIconSize(fp.iconSize) !== null ? "selected" : ""}>自定义</option>
                     </select>
                 </div>
-                <div id="ih_fp_icon_size_row" class="ih-hm-row ih-icon-size-control" style="display:${ihNormalizeIconSize(fp.iconSize) === null ? "none" : "flex"};">
+                <div id="ih_fp_icon_size_row" class="ih-hm-row ih-icon-size-control" style="display:${ihNormalizeIconSize(fp.iconSize) === null ? "none" : "grid"};">
                     <label for="ih_fp_icon_size" style="font-size:11px;flex-shrink:0;">图标字号</label>
+                    <div class="ih-speed-control">
                     <input type="range" id="ih_fp_icon_size" min="8" max="32" step="1" value="${ihResolveIconSize(fp.iconSize, fp.buttonSize || 12)}" aria-label="面板图标字号" />
                     <input type="number" id="ih_fp_icon_size_input" class="ih-icon-size-input" min="8" max="32" step="1" value="${ihResolveIconSize(fp.iconSize, fp.buttonSize || 12)}" aria-label="面板图标字号数值" />
                     <span class="ih-speed-unit">px</span>
+                    </div>
+                </div>
                 </div>
             </div>
             <div class="ih-hm-group" style="padding-top:0;margin-top:-4px;">

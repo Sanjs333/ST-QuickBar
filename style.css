@@ -1231,9 +1231,6 @@
   grid-template-columns: max-content minmax(0, 1fr);
   column-gap: 8px;
 }
-.ih-toolbar-size-settings {
-  grid-template-columns: minmax(0, 1fr) max-content;
-}
 .ih-size-settings > .ih-switch-row,
 .ih-size-settings > .ih-icon-size-control {
   display: grid;
@@ -1242,14 +1239,19 @@
   align-items: center;
   gap: 8px;
 }
-.ih-size-settings .ih-icon-size-control input[type="range"] {
+.ih-size-settings .ih-speed-control input[type="range"] {
+  flex: 1;
   width: 100%;
+  min-width: 0;
 }
 .input-helper-settings .ih-size-settings input[type="range"] {
   margin: 0;
 }
-.ih-size-settings .ih-icon-size-control > .ih-speed-control {
+.ih-size-settings .ih-speed-control {
   min-width: 0;
+}
+.ih-size-settings .ih-speed-control input[type="number"] {
+  flex-shrink: 0;
 }
 .input-helper-settings select.ih-icon-size-mode {
   width: 100%;

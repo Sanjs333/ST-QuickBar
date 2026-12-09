@@ -1253,6 +1253,9 @@
 .ih-size-settings .ih-speed-control input[type="number"] {
   flex-shrink: 0;
 }
+.ih-toolbar-control-settings .ih-speed-unit {
+  flex: 0 0 2em;
+}
 .input-helper-settings select.ih-icon-size-mode {
   width: 100%;
   max-width: 100%;

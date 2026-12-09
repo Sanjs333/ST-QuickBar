@@ -464,24 +464,95 @@ function isToolUiElement(el) {
   try {
     return !!$(el).closest(
       "#input_helper_toolbar, .ih-find-bar, .ih-folder-dropdown-portal, " +
-        ".ih-floating-panel, .ih-color-picker-portal, .ih-clipboard-helper, .shortcut-input",
+        ".ih-floating-panel, .ih-floating-ball, .ih-color-picker-portal, " +
+        ".ih-clipboard-helper, .shortcut-input, .input-helper-settings",
     ).length;
   } catch (e) {
     return true;
   }
 }
+function getDeepActiveElement(doc = document) {
+  let active = doc?.activeElement || null;
+  try {
+    while (active?.tagName === "IFRAME" && active.contentDocument) {
+      const nested = active.contentDocument.activeElement;
+      if (!nested || nested === active) break;
+      active = nested;
+    }
+  } catch (e) {}
+  return active;
+}
+function normalizeEditableTarget(el) {
+  if (!isEditableElement(el)) return null;
+  if (!el.isContentEditable) return el;
+  try {
+    let target = el;
+    while (target.parentElement?.isContentEditable) target = target.parentElement;
+    return target;
+  } catch (e) {
+    return el;
+  }
+}
+function isEditTargetVisible(el) {
+  try {
+    let node = el;
+    while (node) {
+      if (!node.isConnected || !node.getClientRects().length) return false;
+      const visibility = node.ownerDocument.defaultView.getComputedStyle(node).visibility;
+      if (visibility === "hidden" || visibility === "collapse") return false;
+      node = node.ownerDocument.defaultView.frameElement;
+    }
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function isUsableEditTarget(el) {
+  const target = normalizeEditableTarget(el);
+  return !!(
+    target?.isConnected &&
+    target.ownerDocument?.defaultView &&
+    isEditableElement(target) &&
+    !target.disabled &&
+    !target.readOnly &&
+    !target.matches(":disabled") &&
+    !target.closest("[inert]") &&
+    !isToolUiElement(target) &&
+    isEditTargetVisible(target)
+  );
+}
+function rememberEditTarget(el) {
+  const target = normalizeEditableTarget(el);
+  if (!isUsableEditTarget(target)) return null;
+  if (_lastEditTarget !== target) _savedRange = null;
+  _lastEditTarget = target;
+  _lastFocusedForScroll = target;
+  if (target === getMessageInput()[0]) _lastFocusedEditable = null;
+  else _lastFocusedEditable = target;
+  return target;
+}
+function captureEditTarget() {
+  const target = getEditTarget(true);
+  if (!target?.isContentEditable) return target;
+  try {
+    const selection = target.ownerDocument.defaultView.getSelection();
+    if (selection?.rangeCount) {
+      const range = selection.getRangeAt(0);
+      if (target.contains(range.commonAncestorContainer)) _savedRange = range.cloneRange();
+    }
+  } catch (e) {}
+  return target;
+}
 function getEditTarget(noFallback) {
-  for (const el of [_lastEditTarget, _lastFocusedEditable])
-    if (
-      el?.isConnected &&
-      el.ownerDocument?.defaultView &&
-      isEditableElement(el) &&
-      !isToolUiElement(el)
-    )
-      return el;
+  const active = rememberEditTarget(getDeepActiveElement());
+  if (active) return active;
+  for (const el of [_lastEditTarget, _lastFocusedEditable]) {
+    if (isUsableEditTarget(el)) return normalizeEditableTarget(el);
+  }
   return noFallback
     ? null
-    : $("#chat .mes textarea:visible")[0] || getMessageInput()[0];
+    : [$("#chat .mes textarea:visible")[0], getMessageInput()[0]]
+        .find(isUsableEditTarget) || null;
 }
 function isEditableElement(el) {
   if (!el || !el.tagName) return false;
@@ -8349,7 +8420,7 @@ function openHelpPanel() {
     <li>CodeMirror 代码编辑器</li>
     <li>contentEditable 区域</li>
 </ul>
-<p>符号与文本插入、复制/粘贴、光标移动、选中模式、撤回/重做和查找替换统一以最后聚焦的有效编辑框为准；聊天楼层即使还处于编辑状态，也不会抢走世界书、角色卡、预设或发送框的操作。点击工具栏、查找/替换输入框或取色面板控件不会改变编辑目标；只有没有有效编辑目标时，才依次回退到正在编辑的聊天楼层、发送框。查找导航可聚焦并选中目标正文中的匹配项；悬浮窗的查找目标单独绑定，不随其他输入框的焦点变化。</p>
+<p>符号与文本插入、复制/粘贴、光标移动、选中模式、撤回/重做和查找替换会先核对当前聚焦的有效编辑框，再沿用最后记录的编辑位置；聊天楼层即使还处于编辑状态，也不会抢走世界书、角色卡、预设或发送框的操作。点击工具栏前会保存编辑目标与正文选区；点击查找/替换输入框或取色面板控件不会改变编辑目标。已关闭、隐藏、禁用或只读的编辑框不再作为目标；只有没有有效编辑目标时，才依次回退到正在编辑的聊天楼层、发送框。查找导航可聚焦并选中目标正文中的匹配项；悬浮窗的查找目标单独绑定，不随其他输入框的焦点变化。</p>
 <p>光标位于编辑框内时，「跳转 AI 消息顶部」与「跳转聊天底部」分别回到框内开头与末尾，翻页、自动滚动同样作用于光标所在的可滚动容器；「跳转聊天顶部」始终作用于聊天区。</p>
 
 <div class="ih-help-h4"><i class="fa-solid fa-chevron-up"></i> 预设条目切换</div>
@@ -8641,10 +8712,10 @@ function openHelpPanel() {
 </ul>
 <p class="ih-help-sub">仅隐藏原入口</p>
 <p>不需要快捷按钮时，可在扫描弹窗勾选入口并点击<q>「仅隐藏原入口」</q>。分类下会出现精简列表：原图标、名称和眼睛恢复按钮，不生成工具栏按钮，也不进入文件夹、角色区域、悬浮面板或快捷键设置。点击眼睛恢复单项，<q>「全部恢复」</q>只恢复当前分类的仅隐藏项。</p>
-<p>仅隐藏不要求有可访问的快捷布局，也不受下方统一隐藏开关影响。关闭 QuickBar 时恢复原入口，重新启用后按保留规则隐藏；来源暂未加载时保留规则。若之后需要快捷按钮，重新扫描已标记<q>「仅隐藏」</q>的入口并选择<q>「加入所选」</q>，即可转换为快捷入口，隐藏方式改按快捷入口规则处理。</p>
+<p>仅隐藏不要求有可访问的快捷布局。关闭 QuickBar 时恢复原入口，重新启用后按保留规则隐藏；来源暂未加载时保留规则。若之后需要快捷按钮，重新扫描已标记<q>「仅隐藏」</q>的入口并选择<q>「加入所选」</q>，即可转换为快捷入口，隐藏方式改按快捷入口规则处理。</p>
 
 <p class="ih-help-sub">快捷入口可用时隐藏原入口</p>
-<p>在<q>「更多设置 → 快捷入口可用时隐藏原入口」</q>统一开启或关闭已收录入口的隐藏偏好，初始默认关闭；新加入的入口沿用最后一次统一设置。每行的眼睛按钮仍可独立切换，混合选择时统一开关显示半选；升级不会覆盖已保存的单项偏好。</p>
+<p>点击入口行的眼睛按钮，可单独切换该入口的隐藏偏好。新加入的入口初始默认不隐藏；旧版保存的新增入口默认值继续沿用，升级不会覆盖已保存的单项偏好。</p>
 <p>已添加快捷入口只有在工具栏按钮、文件夹 / 当前角色入口或悬浮面板 / 悬浮球实际可访问时，才会隐藏原入口。禁用快捷按钮、关闭 QuickBar、移除入口或失去可用布局时恢复原入口；关闭悬浮面板后若按钮回到可用工具栏，仍保持隐藏。仅保存布局或快捷键不算可访问入口。</p>
 <p>从 QuickBar 快捷入口打开扩展面板时，默认临时显示该面板的原生标题头，保留标题上的按钮与折叠功能；收起该面板或关闭扩展页后按原隐藏偏好恢复，再次打开扩展页不会自动显示。此行为不增加设置项，不影响魔法棒入口或<q>「仅隐藏原入口」</q>规则。</p>
 <p>隐藏只控制显示，不删除、移动原节点，也不绕过原插件自己的隐藏或禁用状态。第三方入口可能有额外点击限制，建议先保留原入口，确认兼容后再开启。来源脚本直接注册的运行时按钮不参与扫描、按钮管理或此隐藏设置，其位置与备用入口由来源脚本管理。</p>
@@ -23087,6 +23158,9 @@ function bindButtonAction(btn, key) {
   const isMobile = ihIsMobileDevice();
   const originalAction = getActionForKey(key);
   if (!originalAction) return;
+  if (isInputButton(key) || key === "findReplace") {
+    btn.on("pointerdown mousedown touchstart", captureEditTarget);
+  }
   let colorScanTarget;
   const action = key === "colorPicker" ? () => {
     const autoScanTarget = colorScanTarget;
@@ -24582,7 +24656,6 @@ function makeSettingsRow(key, opts) {
 }
 
 function renderSettingsPanel() {
-  ihSyncOriginalEntryVisibilityControl();
   const container = $("#integrated_button_settings");
   container.empty();
   const settings = getSettings();
@@ -26437,27 +26510,6 @@ async function ihActivateExternalEntry(key) {
   }
 }
 
-function ihSyncOriginalEntryVisibilityControl() {
-  const toggle = $("#ih_hide_original_entries");
-  if (!toggle.length) return;
-  const summary =
-    ExternalEntries.getOriginalEntryVisibilitySummary(getSettings());
-  toggle
-    .prop("checked", summary.checked)
-    .prop("indeterminate", summary.indeterminate)
-    .attr(
-      "aria-checked",
-      summary.indeterminate ? "mixed" : String(summary.checked),
-    );
-}
-function ihOnOriginalEntryVisibilityChange() {
-  ExternalEntries.setAllOriginalEntryVisibility(
-    getSettings(),
-    $(this).prop("checked"),
-  );
-  ihRefreshExternalEntryUi();
-}
-
 function ihRefreshExternalEntryUi() {
   saveSettingsDebounced();
   closeAllFolderDropdowns();
@@ -27946,16 +27998,7 @@ function setupTextareaFocusTracking() {
   const toolbar = document.getElementById("input_helper_toolbar");
   if (toolbar) {
     toolbar.addEventListener("mousedown", function (e) {
-      if (_lastFocusedEditable && _lastFocusedEditable.isContentEditable) {
-        try {
-          const doc = _lastFocusedEditable.ownerDocument || document;
-          const win = doc.defaultView || window;
-          const sel = win.getSelection();
-          if (sel && sel.rangeCount > 0) {
-            _savedRange = sel.getRangeAt(0).cloneRange();
-          }
-        } catch (err) {}
-      }
+      captureEditTarget();
       if ($(e.target).closest(".ih-folder-btn").length) return;
       e.preventDefault();
     });
@@ -28046,21 +28089,26 @@ function setupGlobalFocusTracking() {
   function handleOutsideInteraction(e) {
     const target = e.target;
     if (!target) return;
-    if (isEditableElement(target)) return;
-    if (isOurUiElement(target)) return;
-    if (target === sendTextarea) return;
+    if (rememberEditTarget(target)) return;
+    if (isOurUiElement(target)) {
+      captureEditTarget();
+      return;
+    }
+    // Editor shells and their scrollbars do not represent a new editing target.
+    const active = normalizeEditableTarget(getDeepActiveElement(target.ownerDocument));
+    if (isUsableEditTarget(active) && target.contains?.(active)) return;
     _lastFocusedEditable = null;
     _lastFocusedForScroll = null;
     _lastEditTarget = null;
+    _savedRange = null;
     clearExternalFocused();
   }
 
   document.addEventListener(
     "focusin",
     function (e) {
-      const el = e.target;
-      if (!isEditableElement(el) || isToolUiElement(el)) return;
-      _lastEditTarget = el;
+      const el = rememberEditTarget(e.target);
+      if (!el) return;
       if (!shouldIgnoreFocusedElement(el)) {
         _lastFocusedForScroll = el;
         if (el === sendTextarea) {
@@ -28133,6 +28181,8 @@ function setupGlobalFocusTracking() {
     capture: true,
     passive: true,
   });
+  // Clicking an already focused field does not emit another focusin event.
+  document.addEventListener("click", e => rememberEditTarget(e.target), true);
 
   function attachToIframe(iframe) {
     try {
@@ -28144,11 +28194,8 @@ function setupGlobalFocusTracking() {
       doc.addEventListener(
         "focusin",
         function (e) {
-          const el = e.target;
-          if (!isEditableElement(el) || isToolUiElement(el)) return;
-          _lastFocusedEditable = el;
-          _lastFocusedForScroll = el;
-          _lastEditTarget = el;
+          const el = rememberEditTarget(e.target);
+          if (!el) return;
           markExternalFocused();
           historyManager.ensureExternalHistory(el);
           historyManager.updateButtons();
@@ -28175,32 +28222,10 @@ function setupGlobalFocusTracking() {
         },
         true,
       );
-      doc.addEventListener(
-        "mousedown",
-        function (e) {
-          const target = e.target;
-          if (!target) return;
-          if (isEditableElement(target)) return;
-          _lastFocusedEditable = null;
-          _lastFocusedForScroll = null;
-          _lastEditTarget = null;
-          clearExternalFocused();
-        },
-        true,
-      );
-      doc.addEventListener(
-        "touchstart",
-        function (e) {
-          const target = e.target;
-          if (!target) return;
-          if (isEditableElement(target)) return;
-          _lastFocusedEditable = null;
-          _lastFocusedForScroll = null;
-          _lastEditTarget = null;
-          clearExternalFocused();
-        },
-        { capture: true, passive: true },
-      );
+      doc.addEventListener("pointerdown", handleOutsideInteraction, true);
+      doc.addEventListener("mousedown", handleOutsideInteraction, true);
+      doc.addEventListener("touchstart", handleOutsideInteraction, { capture: true, passive: true });
+      doc.addEventListener("click", e => rememberEditTarget(e.target), true);
     } catch (err) {}
   }
 
@@ -28210,6 +28235,7 @@ function setupGlobalFocusTracking() {
       onDocument: (_doc, iframe) => attachToIframe(iframe),
     });
   } catch (e) {}
+  return attachToIframe;
 }
 
 function setupVolumeKeyPaging() {
@@ -28545,13 +28571,6 @@ jQuery(async () => {
   sendStopController._update();
 
   $("#enable_input_helper").on("change", onEnableInputChange);
-  $(document)
-    .off("change.ih-original-entry-visibility", "#ih_hide_original_entries")
-    .on(
-      "change.ih-original-entry-visibility",
-      "#ih_hide_original_entries",
-      ihOnOriginalEntryVisibilityChange,
-    );
   $("#enable_floating_editor").on("change", async function () {
     const enabled = $(this).prop("checked");
     if (!enabled && !(await closeFloatingEditorsBeforeDisable($(this)))) {
@@ -29018,7 +29037,7 @@ jQuery(async () => {
   setupTextareaFocusTracking();
   setupToolbarSwipeCollapse();
   setupGlobalDropdownClose();
-  setupGlobalFocusTracking();
+  const attachGlobalFocusToIframe = setupGlobalFocusTracking();
   try {
     const delCancelBtn = document.getElementById("dialogue_del_mes_cancel");
     const delOkBtn = document.getElementById("dialogue_del_mes_ok");
@@ -29060,80 +29079,7 @@ jQuery(async () => {
         function (iframe_name) {
           setTimeout(() => {
             document.querySelectorAll("iframe").forEach((ifr) => {
-              try {
-                const doc = ifr.contentDocument;
-                if (!doc) return;
-                toolbarStartupGuard.bind(doc);
-                if (doc.__ihFocusAttached) return;
-                doc.__ihFocusAttached = true;
-                doc.addEventListener(
-                  "focusin",
-                  function (e) {
-                    const el = e.target;
-                    if (!isEditableElement(el) || isToolUiElement(el)) return;
-                    _lastFocusedEditable = el;
-                    _lastFocusedForScroll = el;
-                    _lastEditTarget = el;
-                    if (
-                      toolbarStartupGuard.canExpand() &&
-                      document.getElementById("send_form")
-                    ) {
-                      document
-                        .getElementById("send_form")
-                        .classList.add("ih-external-focused");
-                    }
-                    historyManager.ensureExternalHistory(el);
-                    historyManager.updateButtons();
-                  },
-                  true,
-                );
-                doc.addEventListener(
-                  "beforeinput",
-                  function (e) {
-                    const el = e.target;
-                    if (!isEditableElement(el)) return;
-                    if (el.isContentEditable) return;
-                    historyManager.onExternalBeforeInput(el);
-                  },
-                  true,
-                );
-                doc.addEventListener(
-                  "input",
-                  function (e) {
-                    const el = e.target;
-                    if (!isEditableElement(el)) return;
-                    if (el.isContentEditable) return;
-                    historyManager.onExternalInput(el);
-                  },
-                  true,
-                );
-                doc.addEventListener(
-                  "mousedown",
-                  function (e) {
-                    const target = e.target;
-                    if (!target || isEditableElement(target)) return;
-                    _lastFocusedEditable = null;
-                    _lastFocusedForScroll = null;
-                    _lastEditTarget = null;
-                    const sf = document.getElementById("send_form");
-                    if (sf) sf.classList.remove("ih-external-focused");
-                  },
-                  true,
-                );
-                doc.addEventListener(
-                  "touchstart",
-                  function (e) {
-                    const target = e.target;
-                    if (!target || isEditableElement(target)) return;
-                    _lastFocusedEditable = null;
-                    _lastFocusedForScroll = null;
-                    _lastEditTarget = null;
-                    const sf = document.getElementById("send_form");
-                    if (sf) sf.classList.remove("ih-external-focused");
-                  },
-                  { capture: true, passive: true },
-                );
-              } catch (err) {}
+              attachGlobalFocusToIframe(ifr);
             });
           }, 50);
         },

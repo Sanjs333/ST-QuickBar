@@ -9339,15 +9339,6 @@ body.ih-no-anim *::after {
    the per-entry preference indicator and never hides native plugin UI. */
 .ih-external-hide-btn[aria-pressed="true"] { color: var(--SmartThemeQuoteColor); }
 
-/* Unified source-visibility switch: mixed per-entry choices remain visible. */
-#ih_hide_original_entries:indeterminate + .ih-toggle-slider {
-  background-color: color-mix(in srgb, var(--SmartThemeQuoteColor, cornflowerblue) 25%, transparent);
-}
-#ih_hide_original_entries:indeterminate + .ih-toggle-slider::before {
-  transform: translateX(8px);
-  opacity: 1;
-}
-
 /* Hidden-only sources stay in the existing category, not the shortcut layout. */
 .ih-external-hidden-only {
   display: flex;

@@ -137,20 +137,6 @@ export function getOriginalEntryVisibilityDefault(settings) {
   if (typeof state.hideOriginalByDefault !== "boolean") state.hideOriginalByDefault = false;
   return state.hideOriginalByDefault;
 }
-export function getOriginalEntryVisibilitySummary(settings) {
-  const defaultHidden = getOriginalEntryVisibilityDefault(settings);
-  const entries = getExternalEntries(settings);
-  const hidden = entries.filter(entry => entry.hideOriginal === true).length;
-  return { total: entries.length, hidden, defaultHidden,
-    checked: entries.length ? hidden === entries.length : defaultHidden,
-    indeterminate: hidden > 0 && hidden < entries.length };
-}
-export function setAllOriginalEntryVisibility(settings, enabled) {
-  const value = enabled === true;
-  getExternalEntrySettings(settings).hideOriginalByDefault = value;
-  for (const entry of getExternalEntries(settings)) entry.hideOriginal = value;
-  return getOriginalEntryVisibilitySummary(settings);
-}
 
 export function findExternalEntry(settings, key) {
   if (typeof key !== "string" || !KEY_PATTERN.test(key)) return null;

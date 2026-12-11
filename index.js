@@ -7497,7 +7497,7 @@ function openBeautyPromptPanel() {
   }
 }
 
-const EXTENSION_VERSION = "3.4.2";
+const EXTENSION_VERSION = "3.4.3";
 
 const EXTENSION_FOLDER_NAME = (() => {
   try {
@@ -8333,8 +8333,8 @@ const CHANGELOG_VERSION = EXTENSION_VERSION;
 const CHANGELOG_HTML = `
 <h4 style="margin:14px 0 6px;font-size:13px;color:var(--SmartThemeQuoteColor,cornflowerblue);">v${CHANGELOG_VERSION}</h4>
 <ul style="margin:4px 0 14px;padding-left:18px;font-size:12px;line-height:1.75;">
-  <li>新增图标大小设置，支持跟随按钮或自定义，工具栏与悬浮面板可分别配置。</li>
-  <li>修复文件夹内按钮及 FA 图标未随大小设置同步缩放的问题。</li>
+  <li>扩展正文清理功能，支持删除指定文本之前、之后或起止文本之间的内容。方便一次性删除正文前露出内容或被截断多余文本，支持选择首次或末次匹配位置，并设置是否保留标记文本。</li>
+  <li>修复转存及搜索下拉面板在主题同步后背景异常变透明的问题。</li>
 </ul>
 `;
 
@@ -8590,9 +8590,9 @@ function openHelpPanel() {
 
 <p class="ih-help-sub">删除</p>
 <p>可勾选任意多条消息（包括不连续楼层），或按范围批量删除。删除前将自动保存快照，5 分钟内可通过<q>「撤回删除」</q>恢复。</p>
-<p><b>标签及内容</b>：在删除页切换到<q>「标签及内容」</q>，选择配置并勾选楼层后，点击底部的删除按钮；也可填写范围后点击旁边的<q>「删除」</q>，单楼的起止填写同一数字。清理后保留消息与楼层，即使正文为空。</p>
-<p><b>标签配置</b>：加号新建配置，铅笔编辑或重命名，垃圾桶删除。每份配置可添加多条规则，填写名称和起止标记后，点击软盘按钮或按 Ctrl/⌘+S 保存，配置跨刷新保留。编辑期间收起消息区域，保存或取消后恢复；放弃未保存的修改时会提示。</p>
-<p><b>匹配规则</b>：起始和结束标记按原文精确匹配，包括大小写、空格与换行，例如 &lt;think&gt; 和 &lt;/think&gt;。每条规则删除两端标记及其中全部内容，支持嵌套与多处匹配；不完整的标记及其保护范围会保留，并显示跳过数量。</p>
+<p><b>正文清理</b>：在删除页切换到<q>「正文清理」</q>，选择配置并勾选楼层后，点击底部的<q>「执行清理」</q>；也可填写范围后点击旁边的<q>「删除」</q>，单楼的起止填写同一数字。清理后保留消息与楼层，即使正文为空。</p>
+<p><b>清理配置</b>：加号新建配置，铅笔编辑或重命名，垃圾桶删除。每份配置可添加多条规则，填写后点击软盘按钮或按 Ctrl/⌘+S 保存。编辑期间收起消息区域，保存或取消后恢复；放弃未保存的修改时会提示。</p>
+<p><b>删除方式</b>：选<q>「删除两者之间」</q>时，填写起止文本（如 &lt;thinking&gt; 和 &lt;/thinking&gt;）。支持嵌套和多处配对，默认连起止文本一起删；不完整的配对会跳过。选<q>「删除文本之前 / 之后」</q>时，填一个文本（如 :::newspaper），选首次或最后一次出现，从每条正文的开头或结尾截掉对应一侧，默认保留指定文本。所有文本按原文匹配，包括大小写、空格和换行，未找到文本的消息会保留。</p>
 <p><b>备选回复</b>：默认处理各楼当前显示的回复。开启配置下方的<q>「处理其他备选」</q>开关后，一并处理所选楼层的其他备选；当前正文与当前备选同步更新。</p>
 <p><b>预览更改</b>：点击底部的<q>「预览更改」</q>，在<q>「删除标记 / 清理后」</q>之间切换，分页查看待处理的楼层与备选内容。待删除部分以红色背景和删除线标出；列表中的眼睛按钮也可预览已选且命中的楼层。</p>
 <p><b>保存与撤回</b>：沿用删除确认设置，执行前自动保存快照，5 分钟内可通过<q>「撤回删除」</q>还原。聊天或正文变化时需重新预览；保存结果未确认时，可点击<q>「重试保存」</q>或撤回修改。</p>
@@ -10910,7 +10910,7 @@ function openHideManagerPanel() {
       <div class="ih-mgr-tab-panel" data-panel="delete" style="display:none;">
         <div class="ih-tc-modes" role="group" aria-label="删除对象">
           <button type="button" class="ih-tc-mode ih-tc-mode-active" data-tc-mode="messages" aria-pressed="true"><i class="fa-solid fa-trash"></i><span>整条消息</span></button>
-          <button type="button" class="ih-tc-mode" data-tc-mode="tags" aria-pressed="false"><i class="fa-solid fa-tags"></i><span>标签及内容</span></button>
+          <button type="button" class="ih-tc-mode" data-tc-mode="tags" aria-pressed="false"><i class="fa-solid fa-tags"></i><span>正文清理</span></button>
         </div>
         <div class="ih-mgr-status ih-mgr-tip">
           <i class="fa-solid fa-circle-info"></i>
@@ -10929,9 +10929,9 @@ function openHideManagerPanel() {
         </div>
         <div class="ih-tc-panel" style="display:none;">
           <div class="ih-tc-profile-row">
-            <label class="ih-mgr-inline-label" id="ih_tc_profile_label" for="ih_tc_profile">标签配置</label>
-            <select class="ih-mgr-input ih-tc-profile-select" id="ih_tc_profile" aria-label="标签配置"></select>
-            <input type="text" class="ih-mgr-input ih-tc-profile-select" id="ih_tc_config_name" aria-label="标签配置名称" placeholder="配置名称" autocomplete="off" required style="display:none;">
+            <label class="ih-mgr-inline-label" id="ih_tc_profile_label" for="ih_tc_profile">清理配置</label>
+            <select class="ih-mgr-input ih-tc-profile-select" id="ih_tc_profile" aria-label="清理配置"></select>
+            <input type="text" class="ih-mgr-input ih-tc-profile-select" id="ih_tc_config_name" aria-label="清理配置名称" placeholder="配置名称" autocomplete="off" required style="display:none;">
             <div class="ih-tc-profile-actions">
               <button type="button" class="ih-mgr-btn ih-mgr-btn-mini ih-mgr-btn-icon" id="ih_tc_new" title="新建配置"><i class="fa-solid fa-plus"></i></button>
               <button type="button" class="ih-mgr-btn ih-mgr-btn-mini ih-mgr-btn-icon" id="ih_tc_edit" title="编辑 / 重命名配置"><i class="fa-solid fa-pen"></i></button>
@@ -10940,7 +10940,7 @@ function openHideManagerPanel() {
             </div>
           </div>
           <div class="ih-tc-options-row">
-            <div class="ih-tc-rules-summary" id="ih_tc_rules_summary" role="list" aria-label="标签规则预览"></div>
+            <div class="ih-tc-rules-summary" id="ih_tc_rules_summary" role="list" aria-label="清理规则预览"></div>
             <label class="ih-tc-swipe-option" title="同时处理每个楼层的其他备选回复">
               <span>处理其他备选</span>
               <span class="ih-toggle">
@@ -11282,7 +11282,7 @@ function openHideManagerPanel() {
           <div class="ih-tc-footer" style="display:none;">
             <button type="button" class="ih-mgr-btn" id="ih_tc_preview" disabled><i class="fa-solid fa-eye"></i> 预览更改</button>
             <button type="button" class="ih-mgr-btn" id="ih_tc_retry" style="display:none;"><i class="fa-solid fa-rotate"></i> 重试保存</button>
-            <button type="button" class="ih-mgr-btn ih-mgr-btn-warn ih-mgr-btn-primary" id="ih_tc_apply" disabled><i class="fa-solid fa-trash"></i> 删除标签及内容</button>
+            <button type="button" class="ih-mgr-btn ih-mgr-btn-warn ih-mgr-btn-primary" id="ih_tc_apply" disabled><i class="fa-solid fa-trash"></i> 执行清理</button>
           </div>
         </div>
       </div>
@@ -12758,7 +12758,7 @@ function openHideManagerPanel() {
           }
         }
         if (!plan.appliedChanges?.length) {
-          return { ok: false, applied, reason: "待保存的标签清理已失效" };
+          return { ok: false, applied, reason: "待保存的正文清理已失效" };
         }
         if (_tagCleanupSaver.matchesBinding(plan.binding)) {
           const ctx = SillyTavern.getContext();
@@ -12795,7 +12795,7 @@ function openHideManagerPanel() {
         return { ...result, applied };
       } catch (error) {
         console.error("快捷工具栏: 标签清理失败", error);
-        return { ok: false, applied, reason: error.message || "标签清理保存失败" };
+        return { ok: false, applied, reason: error.message || "正文清理保存失败" };
       }
     },
   });
@@ -23390,15 +23390,20 @@ function syncDialogTheme(contentEl, options) {
   const skipBg = options.skipBg === true;
   const s = _getThemeSample();
   if (!s) return;
+  // 展开面板使用弹窗背景，避免后续主题同步套用原生 select 的半透明背景和箭头。
+  const surfaces = Array.from(
+    contentEl.querySelectorAll(".ih-mgr-select2-dropdown"),
+  );
+  if (!skipBg) surfaces.unshift(contentEl);
   try {
-    if (!skipBg) {
-      contentEl.style.removeProperty("background-color");
-      contentEl.style.removeProperty("color");
-      contentEl.style.removeProperty("background-image");
-      contentEl.style.removeProperty("background-size");
-      contentEl.style.removeProperty("background-position");
-      contentEl.style.removeProperty("background-repeat");
-    }
+    surfaces.forEach(function (el) {
+      el.style.removeProperty("background-color");
+      el.style.removeProperty("color");
+      el.style.removeProperty("background-image");
+      el.style.removeProperty("background-size");
+      el.style.removeProperty("background-position");
+      el.style.removeProperty("background-repeat");
+    });
     contentEl
       .querySelectorAll(
         "input, textarea, select, button, .menu_button, .ih-folder-chip, .input-helper-btn, .button-preview, .ih-hm-status, .ih-beauty-prompt-box, .shortcut-input",
@@ -23428,7 +23433,7 @@ function syncDialogTheme(contentEl, options) {
       });
     contentEl
       .querySelectorAll(
-        "select, .ih-mgr-select2-display, .ih-mgr-select2-dropdown",
+        "select, .ih-mgr-select2-display",
       )
       .forEach(function (el) {
         el.style.removeProperty("background-image");
@@ -23443,24 +23448,24 @@ function syncDialogTheme(contentEl, options) {
       });
   } catch (e) {}
   try {
-    if (!skipBg) {
+    surfaces.forEach(function (el) {
       if (s.bgImage) {
-        contentEl.style.backgroundImage = s.bgImage;
-        contentEl.style.backgroundSize = s.bgSize;
-        contentEl.style.backgroundPosition = s.bgPos;
-        contentEl.style.backgroundRepeat = s.bgRepeat;
+        el.style.backgroundImage = s.bgImage;
+        el.style.backgroundSize = s.bgSize;
+        el.style.backgroundPosition = s.bgPos;
+        el.style.backgroundRepeat = s.bgRepeat;
       }
       if (s.tintColor) {
-        contentEl.style.setProperty(
+        el.style.setProperty(
           "background-color",
           s.tintColor,
           "important",
         );
       }
       if (s.color) {
-        contentEl.style.setProperty("color", s.color, "important");
+        el.style.setProperty("color", s.color, "important");
       }
-    }
+    });
     contentEl
       .querySelectorAll(
         "input[type='text'], input[type='number'], textarea, .ih-hm-status, .ih-beauty-prompt-box, .shortcut-input",
@@ -23550,7 +23555,7 @@ function syncDialogTheme(contentEl, options) {
       });
     contentEl
       .querySelectorAll(
-        "select, .ih-mgr-select2-display, .ih-mgr-select2-dropdown",
+        "select, .ih-mgr-select2-display",
       )
       .forEach(function (el) {
         if (s.selColor) el.style.setProperty("color", s.selColor, "important");

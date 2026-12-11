@@ -15,13 +15,13 @@ export function validateTagCleanupRules(input) {
     errors.push({ index, field, code, message });
 
   if (!Array.isArray(input) || input.length === 0) {
-    error(-1, "rules", "empty", "请至少添加一条标签或标记规则。");
+    error(-1, "rules", "empty", "请至少添加一条清理规则。");
     return { rules, errors };
   }
 
   input.forEach((source, index) => {
     if (!source || typeof source !== "object" || Array.isArray(source)) {
-      error(index, "type", "invalid", "规则无效，请重新填写起始和结束标记。");
+      error(index, "type", "invalid", "规则无效，请重新填写。");
       return;
     }
     let rule;
@@ -40,26 +40,49 @@ export function validateTagCleanupRules(input) {
       rule = { type: "tag", name };
       key = "tag:" + name;
     } else if (source.type === "markers") {
+      const mode = source.mode ?? "between";
+      if (!["between", "before", "after"].includes(mode)) {
+        error(index, "mode", "invalid", "请选择有效的删除方式。");
+        return;
+      }
+      const includeMarkers = source.includeMarkers ?? (mode === "between");
+      if (typeof includeMarkers !== "boolean") {
+        error(index, "includeMarkers", "invalid", "请选择是否同时删除标记文本。");
+        return;
+      }
       const start = source.start;
       const end = source.end;
       let invalid = false;
       if (typeof start !== "string" || !start.trim()) {
-        error(index, "start", "empty", "起始标记不能留空或仅包含空白。");
+        error(index, "start", "empty", mode === "between"
+          ? "起始标记不能留空或仅包含空白。"
+          : "指定文本不能留空或仅包含空白。");
         invalid = true;
       }
-      if (typeof end !== "string" || !end.trim()) {
+      if (mode === "between" && (typeof end !== "string" || !end.trim())) {
         error(index, "end", "empty", "结束标记不能留空或仅包含空白。");
         invalid = true;
       }
       if (invalid) return;
-      if (start === end) {
+      if (mode === "between" && start === end) {
         error(index, "end", "identical", "起始标记和结束标记不能相同。");
         return;
       }
-      rule = { type: "markers", start, end };
-      key = "markers:" + JSON.stringify([start, end]);
+      if (mode === "between") {
+        rule = { type: "markers", start, end };
+        if (!includeMarkers) rule.includeMarkers = false;
+        key = "markers:" + JSON.stringify([mode, start, end, includeMarkers]);
+      } else {
+        const occurrence = source.occurrence ?? "first";
+        if (!["first", "last"].includes(occurrence)) {
+          error(index, "occurrence", "invalid", "请选择首次出现或最后出现的位置。");
+          return;
+        }
+        rule = { type: "markers", mode, start, occurrence, includeMarkers };
+        key = "markers:" + JSON.stringify([mode, start, occurrence, includeMarkers]);
+      }
     } else {
-      error(index, "type", "invalid", "规则无效，请重新填写起始和结束标记。");
+      error(index, "type", "invalid", "规则无效，请重新填写。");
       return;
     }
     if (seen.has(key)) {
@@ -230,6 +253,20 @@ function scanTagRules(text, rules, matches, protectedRanges, diagnostics) {
 }
 
 function scanMarkerRule(text, rule, ruleIndex, matches, protectedRanges, diagnostics) {
+  if (rule.mode === "before" || rule.mode === "after") {
+    const position = rule.occurrence === "last"
+      ? text.lastIndexOf(rule.start)
+      : text.indexOf(rule.start);
+    if (position === -1) return;
+    const start = rule.mode === "before"
+      ? 0
+      : position + (rule.includeMarkers ? 0 : rule.start.length);
+    const end = rule.mode === "before"
+      ? position + (rule.includeMarkers ? rule.start.length : 0)
+      : text.length;
+    if (end > start) matches.push({ start, end, ruleIndex });
+    return;
+  }
   const stack = [];
   let cursor = 0;
   let opening = text.indexOf(rule.start);
@@ -250,7 +287,11 @@ function scanMarkerRule(text, rule, ruleIndex, matches, protectedRanges, diagnos
       stack.push({ start, end });
     } else if (stack.length) {
       const open = stack.pop();
-      matches.push({ start: open.start, end, ruleIndex });
+      const rangeStart = rule.includeMarkers === false ? open.end : open.start;
+      const rangeEnd = rule.includeMarkers === false ? start : end;
+      if (rangeEnd > rangeStart) {
+        matches.push({ start: rangeStart, end: rangeEnd, ruleIndex });
+      }
     } else {
       diagnostics.push({
         ruleIndex,
@@ -376,21 +417,45 @@ function createProfileId() {
 function toMarkerRule(rule) {
   if (rule.type === "tag") {
     const name = validateTagCleanupRules([rule]).rules[0]?.name ?? String(rule.name ?? "");
-    return { type: "markers", start: "<" + name + ">", end: "</" + name + ">" };
+    return toMarkerRule({ type: "markers", start: "<" + name + ">", end: "</" + name + ">" });
   }
+  const mode = rule.mode === "before" || rule.mode === "after" ? rule.mode : "between";
   return {
     type: "markers",
+    mode,
     start: typeof rule.start === "string" ? rule.start : "",
     end: typeof rule.end === "string" ? rule.end : "",
+    occurrence: rule.occurrence === "last" ? "last" : "first",
+    includeMarkers: rule.includeMarkers ?? (mode === "between"),
+  };
+}
+
+function createRuleDraft(rule) {
+  const { mode, start, end, occurrence, includeMarkers } = toMarkerRule(rule);
+  return {
+    mode, start, end, occurrence,
+    includeBetween: mode === "between" ? includeMarkers : true,
+    includeEdge: mode !== "between" ? includeMarkers : false,
   };
 }
 
 function rulePreviewMarkup(rule) {
-  const { start, end } = toMarkerRule(rule);
-  return '<span class="ih-tc-rule-preview" role="listitem">' +
+  const { start, end, mode, occurrence, includeMarkers } = toMarkerRule(rule);
+  if (mode !== "between") {
+    const direction = mode === "before" ? "删除之前" : "删除之后";
+    const detail = (occurrence === "last" ? "最后一次" : "首次") +
+      (includeMarkers ? " · 含标记" : " · 保留标记");
+    return '<span class="ih-tc-rule-preview ih-tc-rule-preview-edge" role="listitem" title="' +
+      escapeHtml(direction + "：" + start + "（" + detail + "）") + '">' +
+      '<span class="ih-tc-rule-preview-kind">' + direction + '</span><code>' + escapeHtml(start) + '</code>' +
+      '<span class="ih-tc-rule-preview-detail">' + escapeHtml(detail) + '</span></span>';
+  }
+  return '<span class="ih-tc-rule-preview' + (includeMarkers ? "" : " ih-tc-rule-preview-keep") + '" role="listitem" title="' +
+    (includeMarkers ? "删除起止文本及其中内容" : "仅删除起止文本之间的内容，保留两端文本") + '">' +
     '<code title="起始：' + escapeHtml(start) + '">' + escapeHtml(start) + '</code>' +
     '<span class="ih-tc-rule-preview-arrow" aria-hidden="true"><i class="fa-solid fa-arrow-right"></i></span>' +
-    '<code title="结束：' + escapeHtml(end) + '">' + escapeHtml(end) + "</code></span>";
+    '<code title="结束：' + escapeHtml(end) + '">' + escapeHtml(end) + '</code>' +
+    (includeMarkers ? "" : '<span class="ih-tc-rule-preview-detail">保留起止文本</span>') + '</span>';
 }
 
 export function normalizeTagCleanupSettings(settings) {
@@ -605,7 +670,7 @@ export function createTagCleanupManager({
       .prop("disabled", busy || isBusy());
     content.find("#ih_tc_apply, #ih_tc_preview_apply").html(
       '<i class="fa-solid ' + (busy ? "fa-spinner fa-spin" : "fa-trash") + '"></i> ' +
-      (busy ? "保存中…" : "删除标签及内容" + (plan?.removedCount ? "（" + plan.removedCount + " 处）" : "")));
+      (busy ? "保存中…" : "执行清理" + (plan?.removedCount ? "（" + plan.removedCount + " 处）" : "")));
     content.find("#ih_tc_profile, #ih_tc_new, #ih_tc_edit, #ih_tc_delete")
       .prop("disabled", unavailable() || !!draft);
     content.find("#ih_tc_include_swipes").prop("disabled", unavailable() || !!draft);
@@ -726,7 +791,7 @@ export function createTagCleanupManager({
     content.find("#ih_mgr_del_confirm").toggle(!tagMode);
     content.find(".ih-tc-footer").toggle(tagMode);
     content.find("#ih_tc_delete_tip").text(tagMode
-      ? "选择楼层和配置，删除匹配的起止标签及其中内容"
+      ? "选择清理配置和楼层，按规则删除正文中的指定内容"
       : "勾选要删除的消息，或用范围选择批量框选");
     if (active() && !pendingCommit && !busy && !draft && stateKey() !== planKey) invalidate();
     syncButtons();
@@ -754,7 +819,14 @@ export function createTagCleanupManager({
     draft.name = content.find("#ih_tc_config_name").val() || "";
     draft.rules = configEditor.find(".ih-tc-rule-row").toArray().map((row) => {
       const el = $(row);
-      return { type: "markers", start: el.find(".ih-tc-rule-start").val() || "", end: el.find(".ih-tc-rule-end").val() || "" };
+      return {
+        mode: el.find(".ih-tc-rule-mode").val(),
+        start: el.find(".ih-tc-rule-start").val() || "",
+        end: el.find(".ih-tc-rule-end").val() || "",
+        occurrence: el.find(".ih-tc-rule-occurrence").val(),
+        includeBetween: el.find(".ih-tc-rule-include-between").prop("checked"),
+        includeEdge: el.find(".ih-tc-rule-include-edge").prop("checked"),
+      };
     });
     return draft;
   }
@@ -778,12 +850,46 @@ export function createTagCleanupManager({
   }
 
   function ruleMarkup(rule, index) {
-    return '<div class="ih-tc-rule-row" data-rule-index="' + index + '">' +
-      '<span class="ih-tc-rule-number">规则 ' + (index + 1) + '</span>' +
-      '<div class="ih-tc-rule-fields">' +
-      '<label><span>起始</span><textarea rows="1" class="ih-mgr-input ih-tc-rule-start" aria-label="规则 ' + (index + 1) + ' 的起始标记" placeholder="例如 &lt;think&gt;" spellcheck="false">' + escapeHtml(rule.start) + '</textarea></label>' +
-      '<label><span>结束</span><textarea rows="1" class="ih-mgr-input ih-tc-rule-end" aria-label="规则 ' + (index + 1) + ' 的结束标记" placeholder="例如 &lt;/think&gt;" spellcheck="false">' + escapeHtml(rule.end) + '</textarea></label></div>' +
-      '<button type="button" class="ih-mgr-btn ih-mgr-btn-mini ih-mgr-btn-icon ih-tc-rule-remove" title="删除这条规则" aria-label="删除规则 ' + (index + 1) + '"><i class="fa-solid fa-trash"></i></button></div>';
+    const label = "规则 " + (index + 1);
+    const modeOption = (value, text) =>
+      '<option value="' + value + '"' + (rule.mode === value ? " selected" : "") + '>' + text + '</option>';
+    const markerOption = (kind, text, checked) =>
+      '<label class="ih-tc-swipe-option ih-tc-marker-option ih-tc-' + kind + '-only">' +
+      '<span>' + text + '</span><span class="ih-toggle">' +
+      '<input type="checkbox" class="ih-tc-rule-include-' + kind + '" role="switch"' +
+      (checked ? " checked" : "") + '><span class="ih-toggle-slider" aria-hidden="true"></span></span></label>';
+    return `
+      <div class="ih-tc-rule-row" data-rule-index="${index}" data-rule-mode="${rule.mode}" role="group" aria-label="${label}">
+        <div class="ih-tc-rule-header">
+          <span class="ih-tc-rule-number">${label}</span>
+          <select class="ih-mgr-input ih-tc-rule-select ih-tc-rule-mode" aria-label="${label}的删除方式">
+            ${modeOption("between", "删除两者之间")}
+            ${modeOption("before", "删除文本之前")}
+            ${modeOption("after", "删除文本之后")}
+          </select>
+          <button type="button" class="ih-mgr-btn ih-mgr-btn-mini ih-mgr-btn-icon ih-tc-rule-remove" title="删除这条规则" aria-label="删除${label}"><i class="fa-solid fa-trash"></i></button>
+        </div>
+        <div class="ih-tc-rule-fields">
+          <label>
+            <span class="ih-tc-between-only">起始</span><span class="ih-tc-edge-only">文本</span>
+            <textarea rows="1" class="ih-mgr-input ih-tc-rule-start" placeholder="${rule.mode === "between" ? "例如 &lt;thinking&gt;" : "例如 :::newspaper"}" spellcheck="false">\n${escapeHtml(rule.start)}</textarea>
+          </label>
+          <label class="ih-tc-between-only">
+            <span>结束</span><textarea rows="1" class="ih-mgr-input ih-tc-rule-end" placeholder="例如 &lt;/thinking&gt;" spellcheck="false">\n${escapeHtml(rule.end)}</textarea>
+          </label>
+        </div>
+        <div class="ih-tc-rule-options">
+          <label class="ih-tc-rule-position ih-tc-edge-only">
+            <span>位置</span>
+            <select class="ih-mgr-input ih-tc-rule-select ih-tc-rule-occurrence">
+              <option value="first">首次出现</option>
+              <option value="last"${rule.occurrence === "last" ? " selected" : ""}>最后一次出现</option>
+            </select>
+          </label>
+          ${markerOption("between", "同时删除起止文本", rule.includeBetween)}
+          ${markerOption("edge", "同时删除指定文本", rule.includeEdge)}
+        </div>
+      </div>`;
   }
 
   function renderRules() {
@@ -798,8 +904,11 @@ export function createTagCleanupManager({
     if (disposed || unavailable() || draft || view) return;
     const source = edit ? profile() : null;
     if (edit && !source) return;
-    draft = source ? clone(source) : { id: createProfileId(), name: "", rules: [{ type: "markers", start: "", end: "" }] };
-    draft.rules = draft.rules.map(toMarkerRule);
+    draft = {
+      id: source?.id ?? createProfileId(),
+      name: source?.name ?? "",
+      rules: (source?.rules ?? [{}]).map(createRuleDraft),
+    };
     draftBaseline = JSON.stringify(draft);
     content.find("#ih_tc_profile, #ih_tc_rules_summary").hide();
     content.find("#ih_tc_profile_label").attr("for", "ih_tc_config_name");
@@ -837,7 +946,10 @@ export function createTagCleanupManager({
     if (disposed || unavailable() || !draft) return;
     readDraft();
     const name = draft.name.trim();
-    const validation = validateTagCleanupRules(draft.rules);
+    const validation = validateTagCleanupRules(draft.rules.map((rule) => ({
+      type: "markers", mode: rule.mode, start: rule.start, end: rule.end, occurrence: rule.occurrence,
+      includeMarkers: rule.mode === "between" ? rule.includeBetween : rule.includeEdge,
+    })));
     let error = !name ? "请输入配置名称。" : "";
     let errorField = content.find("#ih_tc_config_name");
     if (!error && profiles().some((item) => item.id !== draft.id && item.name === name)) {
@@ -872,7 +984,7 @@ export function createTagCleanupManager({
     const target = profile();
     if (!target || unavailable() || draft) return;
     const ok = await confirmAction({
-      title: "删除标签配置", icon: "fa-trash",
+      title: "删除清理配置", icon: "fa-trash",
       lines: ["确定删除配置「<b>" + escapeHtml(target.name) + "</b>」吗？"],
       okText: "删除配置", okIcon: "fa-trash", cancelText: "取消", danger: true,
     });
@@ -898,7 +1010,7 @@ export function createTagCleanupManager({
     const diagnostics = [...new Set(preview.result.diagnostics.map((item) => item.message))].slice(0, 3);
     host.attr("class", "ih-me-view ih-tc-preview-view").html(
       '<div class="ih-me-top"><button type="button" class="ih-me-back ih-tc-back"><i class="fa-solid fa-arrow-left"></i> 返回</button>' +
-      '<span class="ih-me-title">标签删除预览</span></div>' +
+      '<span class="ih-me-title">正文清理预览</span></div>' +
       '<div class="ih-tc-preview-toolbar"><span class="ih-tc-preview-profile"><i class="fa-solid fa-tags"></i><span title="' + escapeHtml(previewPlan.profileName) + '">' + escapeHtml(previewPlan.profileName) + '</span></span>' +
       '<div class="ih-tc-preview-pager">' +
       '<button type="button" class="ih-mgr-btn ih-mgr-btn-mini ih-mgr-btn-icon" id="ih_tc_preview_prev" title="上一条待处理内容"' + (previewIndex === 0 ? " disabled" : "") + '><i class="fa-solid fa-chevron-left"></i></button>' +
@@ -915,7 +1027,7 @@ export function createTagCleanupManager({
       (diagnostics.length ? '<div class="ih-tc-preview-diagnostics"><i class="fa-solid fa-circle-info"></i><span>' + escapeHtml(diagnostics.join(" ")) + "</span></div>" : "") +
       '<div class="ih-tc-preview-list"><div class="ih-tc-preview-text">' + previewMarkup(preview, previewAfter) + "</div></div></div>" +
       '<div class="ih-tc-config-footer"><button type="button" class="ih-mgr-btn" id="ih_tc_preview_retry" style="display:none;"><i class="fa-solid fa-rotate"></i> 重试保存</button>' +
-      '<button type="button" class="ih-mgr-btn ih-mgr-btn-warn ih-mgr-btn-primary" id="ih_tc_preview_apply">删除标签及内容</button></div>');
+      '<button type="button" class="ih-mgr-btn ih-mgr-btn-warn ih-mgr-btn-primary" id="ih_tc_preview_apply">执行清理</button></div>');
     syncButtons();
     protectIcons();
   }
@@ -953,14 +1065,14 @@ export function createTagCleanupManager({
     try {
       if (!retry && getSettings().confirmDangerousActions) {
         const ok = await confirmAction({
-          title: "删除标签及内容", icon: "fa-tags",
+          title: "执行正文清理", icon: "fa-tags",
           lines: [
             "使用配置「<b>" + escapeHtml(target.profileName) + "</b>」处理所选楼层。",
             escapeHtml(summary(target)),
             '<span class="ih-cf-dim">' + (includeSwipes ? "同时处理其他备选回复。" : "仅处理各楼当前显示的回复。") + "</span>",
             '<span class="ih-cf-dim">操作后 5 分钟内可通过「撤回删除」还原。</span>',
           ],
-          okText: "删除标签及内容", okIcon: "fa-trash", cancelText: "取消", danger: true,
+          okText: "执行清理", okIcon: "fa-trash", cancelText: "取消", danger: true,
         });
         if (!ok || disposed) return;
       }
@@ -973,7 +1085,7 @@ export function createTagCleanupManager({
       const result = await commit(target, retry);
       if (result.ok) {
         pendingCommit = null;
-        notify("success", "已删除 " + target.removedCount + " 处标签及内容，可通过「撤回删除」还原");
+        notify("success", "已清理 " + target.removedCount + " 处正文内容，可通过「撤回删除」还原");
         if (!disposed) {
           if (view === "preview") hideView();
           invalidate("", true);
@@ -1031,11 +1143,19 @@ export function createTagCleanupManager({
   });
   content.on("click.ihTagCleanup", "#ih_tc_config_save", saveConfig);
   content.on("click.ihTagCleanup", "#ih_tc_config_cancel", cancelConfig);
-  content.on("input.ihTagCleanup", "#ih_tc_config_name, .ih-tc-rule-fields input, .ih-tc-rule-fields textarea", updateDraftState);
+  content.on("input.ihTagCleanup", "#ih_tc_config_name, .ih-tc-rule-fields textarea", updateDraftState);
+  content.on("change.ihTagCleanup", ".ih-tc-rule-options input, .ih-tc-rule-occurrence", updateDraftState);
+  content.on("change.ihTagCleanup", ".ih-tc-rule-mode", function () {
+    const row = $(this).closest(".ih-tc-rule-row");
+    row.attr("data-rule-mode", this.value);
+    row.find(".ih-tc-rule-start").attr("placeholder",
+      this.value === "between" ? "例如 <thinking>" : "例如 :::newspaper");
+    updateDraftState();
+  });
   content.on("click.ihTagCleanup", "#ih_tc_add_rule", () => {
     if (!draft) return;
     readDraft();
-    draft.rules.push({ type: "markers", start: "", end: "" });
+    draft.rules.push(createRuleDraft({}));
     renderRules();
     configEditor.find(".ih-tc-rule-start").last().trigger("focus");
   });
@@ -1074,7 +1194,7 @@ export function createTagCleanupManager({
       const target = generatePlan();
       if (!target) return;
       if (!target.removedCount) {
-        notify("info", "所选楼层中没有匹配的标签及内容。");
+        notify("info", "所选楼层中没有可清理的内容。");
         return;
       }
       await execute();
@@ -1106,7 +1226,7 @@ export function createTagCleanupManager({
       }
       if (pendingCommit) {
         return confirmAction({
-          title: "标签清理保存尚未确认", icon: "fa-circle-exclamation",
+          title: "正文清理保存尚未确认", icon: "fa-circle-exclamation",
           lines: [
             "请先重试保存，或使用「撤回删除」恢复原文。",
             "仍要关闭消息管理吗？",

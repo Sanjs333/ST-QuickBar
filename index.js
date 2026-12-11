@@ -23390,6 +23390,16 @@ function syncDialogTheme(contentEl, options) {
   const skipBg = options.skipBg === true;
   const s = _getThemeSample();
   if (!s) return;
+  // 先在脱离 DOM 的样式声明中合成结果，避免清空再恢复样式干扰原生选项面板。
+  const pendingStyles = new Map();
+  const themeStyle = (el) => {
+    if (!pendingStyles.has(el)) {
+      const style = document.createElement("span").style;
+      style.cssText = el.style.cssText;
+      pendingStyles.set(el, style);
+    }
+    return pendingStyles.get(el);
+  };
   // 展开面板使用弹窗背景，避免后续主题同步套用原生 select 的半透明背景和箭头。
   const surfaces = Array.from(
     contentEl.querySelectorAll(".ih-mgr-select2-dropdown"),
@@ -23397,20 +23407,20 @@ function syncDialogTheme(contentEl, options) {
   if (!skipBg) surfaces.unshift(contentEl);
   try {
     surfaces.forEach(function (el) {
-      el.style.removeProperty("background-color");
-      el.style.removeProperty("color");
-      el.style.removeProperty("background-image");
-      el.style.removeProperty("background-size");
-      el.style.removeProperty("background-position");
-      el.style.removeProperty("background-repeat");
+      themeStyle(el).removeProperty("background-color");
+      themeStyle(el).removeProperty("color");
+      themeStyle(el).removeProperty("background-image");
+      themeStyle(el).removeProperty("background-size");
+      themeStyle(el).removeProperty("background-position");
+      themeStyle(el).removeProperty("background-repeat");
     });
     contentEl
       .querySelectorAll(
         "input, textarea, select, button, .menu_button, .ih-folder-chip, .input-helper-btn, .button-preview, .ih-hm-status, .ih-beauty-prompt-box, .shortcut-input",
       )
       .forEach(function (el) {
-        el.style.removeProperty("color");
-        el.style.removeProperty("background-color");
+        themeStyle(el).removeProperty("color");
+        themeStyle(el).removeProperty("background-color");
       });
     contentEl
       .querySelectorAll("button:not(.input-helper-btn), .menu_button")
@@ -23420,50 +23430,50 @@ function syncDialogTheme(contentEl, options) {
           el.classList.contains("ih-folder-chip")
         )
           return;
-        el.style.removeProperty("box-shadow");
-        el.style.removeProperty("border-radius");
-        el.style.removeProperty("border-style");
-        el.style.removeProperty("border-width");
-        el.style.removeProperty("border-color");
-        el.style.removeProperty("background-image");
-        el.style.removeProperty("background-size");
-        el.style.removeProperty("background-position");
-        el.style.removeProperty("background-repeat");
-        el.style.removeProperty("text-shadow");
+        themeStyle(el).removeProperty("box-shadow");
+        themeStyle(el).removeProperty("border-radius");
+        themeStyle(el).removeProperty("border-style");
+        themeStyle(el).removeProperty("border-width");
+        themeStyle(el).removeProperty("border-color");
+        themeStyle(el).removeProperty("background-image");
+        themeStyle(el).removeProperty("background-size");
+        themeStyle(el).removeProperty("background-position");
+        themeStyle(el).removeProperty("background-repeat");
+        themeStyle(el).removeProperty("text-shadow");
       });
     contentEl
       .querySelectorAll(
         "select, .ih-mgr-select2-display",
       )
       .forEach(function (el) {
-        el.style.removeProperty("background-image");
-        el.style.removeProperty("background-size");
-        el.style.removeProperty("background-position");
-        el.style.removeProperty("background-repeat");
-        el.style.removeProperty("box-shadow");
-        el.style.removeProperty("border-style");
-        el.style.removeProperty("border-width");
-        el.style.removeProperty("border-color");
-        el.style.removeProperty("border-radius");
+        themeStyle(el).removeProperty("background-image");
+        themeStyle(el).removeProperty("background-size");
+        themeStyle(el).removeProperty("background-position");
+        themeStyle(el).removeProperty("background-repeat");
+        themeStyle(el).removeProperty("box-shadow");
+        themeStyle(el).removeProperty("border-style");
+        themeStyle(el).removeProperty("border-width");
+        themeStyle(el).removeProperty("border-color");
+        themeStyle(el).removeProperty("border-radius");
       });
   } catch (e) {}
   try {
     surfaces.forEach(function (el) {
       if (s.bgImage) {
-        el.style.backgroundImage = s.bgImage;
-        el.style.backgroundSize = s.bgSize;
-        el.style.backgroundPosition = s.bgPos;
-        el.style.backgroundRepeat = s.bgRepeat;
+        themeStyle(el).backgroundImage = s.bgImage;
+        themeStyle(el).backgroundSize = s.bgSize;
+        themeStyle(el).backgroundPosition = s.bgPos;
+        themeStyle(el).backgroundRepeat = s.bgRepeat;
       }
       if (s.tintColor) {
-        el.style.setProperty(
+        themeStyle(el).setProperty(
           "background-color",
           s.tintColor,
           "important",
         );
       }
       if (s.color) {
-        el.style.setProperty("color", s.color, "important");
+        themeStyle(el).setProperty("color", s.color, "important");
       }
     });
     contentEl
@@ -23473,18 +23483,18 @@ function syncDialogTheme(contentEl, options) {
       .forEach(function (el) {
         if (el.classList && (el.classList.contains("ih-fp-transparent-input") || el.classList.contains("ih-cp-value"))) {
           if (s.inputColor)
-            el.style.setProperty("color", s.inputColor, "important");
-          el.style.setProperty("background-color", "transparent", "important");
+            themeStyle(el).setProperty("color", s.inputColor, "important");
+          themeStyle(el).setProperty("background-color", "transparent", "important");
           return;
         }
         if (s.inputColor)
-          el.style.setProperty("color", s.inputColor, "important");
+          themeStyle(el).setProperty("color", s.inputColor, "important");
         if (
           s.inputBg &&
           s.inputBg !== "rgba(0, 0, 0, 0)" &&
           s.inputBg !== "transparent"
         ) {
-          el.style.setProperty("background-color", s.inputBg, "important");
+          themeStyle(el).setProperty("background-color", s.inputBg, "important");
         }
       });
     contentEl
@@ -23497,46 +23507,46 @@ function syncDialogTheme(contentEl, options) {
           el.classList.contains("button-preview") &&
           el.closest("#integrated_button_settings")
         ) {
-          el.style.setProperty("background-color", "transparent", "important");
-          if (s.color) el.style.setProperty("color", s.color, "important");
+          themeStyle(el).setProperty("background-color", "transparent", "important");
+          if (s.color) themeStyle(el).setProperty("color", s.color, "important");
           return;
         }
         if (el.classList.contains("ih-folder-chip")) {
-          el.style.setProperty("background-color", "transparent", "important");
-          if (s.color) el.style.setProperty("color", s.color, "important");
+          themeStyle(el).setProperty("background-color", "transparent", "important");
+          if (s.color) themeStyle(el).setProperty("color", s.color, "important");
           return;
         }
-        if (s.btnColor) el.style.setProperty("color", s.btnColor, "important");
+        if (s.btnColor) themeStyle(el).setProperty("color", s.btnColor, "important");
         if (
           s.btnBg &&
           s.btnBg !== "rgba(0, 0, 0, 0)" &&
           s.btnBg !== "transparent"
         ) {
-          el.style.setProperty("background-color", s.btnBg, "important");
+          themeStyle(el).setProperty("background-color", s.btnBg, "important");
         }
         if (el.classList.contains("input-helper-btn")) return;
         if (s.btnBgImage && s.btnBgImage !== "none") {
-          el.style.setProperty("background-image", s.btnBgImage, "important");
+          themeStyle(el).setProperty("background-image", s.btnBgImage, "important");
           if (s.btnBgSize)
-            el.style.setProperty("background-size", s.btnBgSize, "important");
+            themeStyle(el).setProperty("background-size", s.btnBgSize, "important");
           if (s.btnBgPosition)
-            el.style.setProperty(
+            themeStyle(el).setProperty(
               "background-position",
               s.btnBgPosition,
               "important",
             );
           if (s.btnBgRepeat)
-            el.style.setProperty(
+            themeStyle(el).setProperty(
               "background-repeat",
               s.btnBgRepeat,
               "important",
             );
         }
         if (s.btnBoxShadow && s.btnBoxShadow !== "none") {
-          el.style.setProperty("box-shadow", s.btnBoxShadow, "important");
+          themeStyle(el).setProperty("box-shadow", s.btnBoxShadow, "important");
         }
         if (s.btnBorderRadius && s.btnBorderRadius !== "0px") {
-          el.style.setProperty("border-radius", s.btnBorderRadius, "important");
+          themeStyle(el).setProperty("border-radius", s.btnBorderRadius, "important");
         }
         if (
           s.btnBorderStyle &&
@@ -23544,13 +23554,13 @@ function syncDialogTheme(contentEl, options) {
           s.btnBorderWidth &&
           s.btnBorderWidth !== "0px"
         ) {
-          el.style.setProperty("border-style", s.btnBorderStyle, "important");
-          el.style.setProperty("border-width", s.btnBorderWidth, "important");
+          themeStyle(el).setProperty("border-style", s.btnBorderStyle, "important");
+          themeStyle(el).setProperty("border-width", s.btnBorderWidth, "important");
           if (s.btnBorderColor)
-            el.style.setProperty("border-color", s.btnBorderColor, "important");
+            themeStyle(el).setProperty("border-color", s.btnBorderColor, "important");
         }
         if (s.btnTextShadow && s.btnTextShadow !== "none") {
-          el.style.setProperty("text-shadow", s.btnTextShadow, "important");
+          themeStyle(el).setProperty("text-shadow", s.btnTextShadow, "important");
         }
       });
     contentEl
@@ -23558,33 +23568,33 @@ function syncDialogTheme(contentEl, options) {
         "select, .ih-mgr-select2-display",
       )
       .forEach(function (el) {
-        if (s.selColor) el.style.setProperty("color", s.selColor, "important");
+        if (s.selColor) themeStyle(el).setProperty("color", s.selColor, "important");
         if (
           s.selBg &&
           s.selBg !== "rgba(0, 0, 0, 0)" &&
           s.selBg !== "transparent"
         ) {
-          el.style.setProperty("background-color", s.selBg, "important");
+          themeStyle(el).setProperty("background-color", s.selBg, "important");
         }
         if (s.selBgImage && s.selBgImage !== "none") {
-          el.style.setProperty("background-image", s.selBgImage, "important");
+          themeStyle(el).setProperty("background-image", s.selBgImage, "important");
           if (s.selBgSize)
-            el.style.setProperty("background-size", s.selBgSize, "important");
+            themeStyle(el).setProperty("background-size", s.selBgSize, "important");
           if (s.selBgPos)
-            el.style.setProperty(
+            themeStyle(el).setProperty(
               "background-position",
               s.selBgPos,
               "important",
             );
           if (s.selBgRepeat)
-            el.style.setProperty(
+            themeStyle(el).setProperty(
               "background-repeat",
               s.selBgRepeat,
               "important",
             );
         }
         if (s.selBoxShadow && s.selBoxShadow !== "none") {
-          el.style.setProperty("box-shadow", s.selBoxShadow, "important");
+          themeStyle(el).setProperty("box-shadow", s.selBoxShadow, "important");
         }
         if (
           s.selBorderStyle &&
@@ -23592,16 +23602,25 @@ function syncDialogTheme(contentEl, options) {
           s.selBorderWidth &&
           s.selBorderWidth !== "0px"
         ) {
-          el.style.setProperty("border-style", s.selBorderStyle, "important");
-          el.style.setProperty("border-width", s.selBorderWidth, "important");
+          themeStyle(el).setProperty("border-style", s.selBorderStyle, "important");
+          themeStyle(el).setProperty("border-width", s.selBorderWidth, "important");
           if (s.selBorderColor)
-            el.style.setProperty("border-color", s.selBorderColor, "important");
+            themeStyle(el).setProperty("border-color", s.selBorderColor, "important");
         }
         if (s.selBorderRadius && s.selBorderRadius !== "0px") {
-          el.style.setProperty("border-radius", s.selBorderRadius, "important");
+          themeStyle(el).setProperty("border-radius", s.selBorderRadius, "important");
         }
       });
   } catch (e) {}
+  pendingStyles.forEach((desired, el) => {
+    const current = el.style;
+    const equal = current.length === desired.length && Array.from(desired).every(
+      (property) => current.getPropertyValue(property) === desired.getPropertyValue(property) &&
+        current.getPropertyPriority(property) === desired.getPropertyPriority(property),
+    );
+    if (equal) return;
+    current.cssText = desired.cssText;
+  });
 }
 
 function createDialogOverlay(options) {

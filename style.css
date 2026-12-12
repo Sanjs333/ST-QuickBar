@@ -1155,7 +1155,8 @@
   height: 14px;
   width: 14px;
   left: 2px;
-  bottom: 2px;
+  top: 50%;
+  transform: translateY(-50%);
   background-color: var(--SmartThemeBodyColor);
   border-radius: 50%;
   transition: transform 0.25s;
@@ -1174,7 +1175,7 @@
   );
 }
 .ih-toggle input:checked + .ih-toggle-slider::before {
-  transform: translateX(16px);
+  transform: translate(16px, -50%);
   opacity: 1;
 }
 .ih-collapsible {

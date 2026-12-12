@@ -21279,6 +21279,10 @@ const floatingPanelController = {
     this._setupDialogDetection();
     this._setupKeyboardAdaptation();
     this._setupWindowResize();
+    const target = this._ballEl || this._panelEl;
+    requestAnimationFrame(() => {
+      if (target === (this._ballEl || this._panelEl)) this._clampToViewport();
+    });
     this._scheduleBallHitCheck(900);
   },
 
@@ -21376,22 +21380,9 @@ const floatingPanelController = {
     });
     const pos = fp.position;
     if (pos.x !== null && pos.y !== null) {
-      const _vw = window.innerWidth || 0;
-      const _vh = window.innerHeight || 0;
-      const _bs = fp.ballSize || 48;
-      let _px = pos.x;
-      let _py = pos.y;
-      if (_vw > 120 && _vh > 120) {
-        const _maxX = Math.max(0, _vw - _bs);
-        const _maxY = Math.max(0, _vh - _bs);
-        if (_px < 0 || _py < 0 || _px > _maxX || _py > _maxY) {
-          _px = Math.max(0, Math.min(_maxX, _px));
-          _py = Math.max(0, Math.min(_maxY, _py));
-          fp.position = { x: Math.round(_px), y: Math.round(_py) };
-          saveSettingsDebounced();
-        }
-      }
-      ball.css({ left: _px + "px", top: _py + "px" });
+      // Preserve the preferred position until keyboard adaptation can record it.
+      // The panel may be recreated while the keyboard is already open.
+      ball.css({ left: pos.x + "px", top: pos.y + "px" });
     } else {
       requestAnimationFrame(() => {
         const fallbackX = window.innerWidth - (fp.ballSize || 48) - 16;
@@ -21760,6 +21751,7 @@ const floatingPanelController = {
               x: Math.round(_dropX),
               y: Math.round(_dropY),
             };
+            this._savedTopBeforeKeyboard = null;
             saveSettingsDebounced();
           }
           setTimeout(() => {
@@ -22301,37 +22293,39 @@ const floatingPanelController = {
     }
   },
   _vvResizeHandler: null,
+  _vvAdjustTimer: null,
   _savedTopBeforeKeyboard: null,
 
   _setupKeyboardAdaptation() {
     if (!window.visualViewport) return;
     const self = this;
-    let debounceTimer = null;
     let lastAdjustTime = 0;
     this._maxSeenViewportHeight = Math.max(
       window.visualViewport.height,
       window.innerHeight,
-      screen.height || 0,
     );
     this._vvResizeHandler = function () {
       self._lastViewportChangeTime = Date.now();
       const now = Date.now();
       if (!lastAdjustTime || now - lastAdjustTime > 200) {
         lastAdjustTime = now;
-        clearTimeout(debounceTimer);
+        clearTimeout(self._vvAdjustTimer);
         self._adjustForKeyboard();
-        debounceTimer = setTimeout(() => {
+        self._vvAdjustTimer = setTimeout(() => {
+          self._vvAdjustTimer = null;
           self._adjustForKeyboard();
         }, 30);
       } else {
         lastAdjustTime = now;
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
+        clearTimeout(self._vvAdjustTimer);
+        self._vvAdjustTimer = setTimeout(() => {
+          self._vvAdjustTimer = null;
           self._adjustForKeyboard();
         }, 30);
       }
     };
     window.visualViewport.addEventListener("resize", this._vvResizeHandler);
+    window.visualViewport.addEventListener("scroll", this._vvResizeHandler);
   },
 
   _winResizeHandler: null,
@@ -22361,12 +22355,17 @@ const floatingPanelController = {
   },
 
   _clampToViewport() {
+    if (this._isDragging) return;
     const vv = window.visualViewport;
     const vw = (vv && vv.width) || window.innerWidth || 0;
     const vh = (vv && vv.height) || window.innerHeight || 0;
     if (!vw || !vh || vw < 120 || vh < 120) {
       return;
     }
+    // window.resize can arrive before visualViewport.resize. Record the original
+    // top before either handler clamps it, and never persist a temporary lift.
+    if (vv) this._adjustForKeyboard();
+    const viewportTop = vv ? vv.offsetTop : 0;
     const target = this._ballEl || this._panelEl;
     if (target && target.length) {
       const el = target[0];
@@ -22377,15 +22376,17 @@ const floatingPanelController = {
         let top = parseFloat(el.style.top);
         if (!isNaN(left) && !isNaN(top)) {
           const maxLeft = Math.max(0, vw - w);
-          const maxTop = Math.max(0, vh - h);
+          const maxTop = Math.max(viewportTop, viewportTop + vh - h);
           const newLeft = Math.max(0, Math.min(maxLeft, left));
-          const newTop = Math.max(0, Math.min(maxTop, top));
+          const newTop = Math.max(viewportTop, Math.min(maxTop, top));
           if (Math.abs(newLeft - left) > 1 || Math.abs(newTop - top) > 1) {
             el.style.left = newLeft + "px";
             el.style.top = newTop + "px";
-            const fp = getSettings().floatingPanel;
-            fp.position = { x: Math.round(newLeft), y: Math.round(newTop) };
-            saveSettingsDebounced();
+            if (this._savedTopBeforeKeyboard === null) {
+              const fp = getSettings().floatingPanel;
+              fp.position = { x: Math.round(newLeft), y: Math.round(newTop) };
+              saveSettingsDebounced();
+            }
           }
         }
       }
@@ -22521,11 +22522,14 @@ const floatingPanelController = {
   },
 
   _removeKeyboardAdaptation() {
+    clearTimeout(this._vvAdjustTimer);
+    this._vvAdjustTimer = null;
     if (this._vvResizeHandler && window.visualViewport) {
       window.visualViewport.removeEventListener(
         "resize",
         this._vvResizeHandler,
       );
+      window.visualViewport.removeEventListener("scroll", this._vvResizeHandler);
     }
     this._vvResizeHandler = null;
     this._savedTopBeforeKeyboard = null;
@@ -22725,11 +22729,11 @@ const floatingPanelController = {
   },
 
   _adjustForKeyboard() {
-    if (!window.visualViewport) return;
+    if (!window.visualViewport || this._isDragging) return;
     this._lastViewportChangeTime = Date.now();
     const vv = window.visualViewport;
     const vvBottom = vv.offsetTop + vv.height;
-    const fullHeight = Math.max(window.innerHeight, screen.height || 0);
+    const fullHeight = window.innerHeight;
     const keyboardVisible =
       vv.height < fullHeight * 0.7 ||
       (this._maxSeenViewportHeight &&
@@ -22747,7 +22751,17 @@ const floatingPanelController = {
       const elHeight = target[0].offsetHeight;
 
       if (!isNaN(elTop)) {
-        if (elTop + elHeight > vvBottom - 10) {
+        const savedTop = this._savedTopBeforeKeyboard;
+        // Restore only once the original position fits. Keyboard animations and
+        // browser chrome make screen-height thresholds unreliable for this.
+        if (
+          savedTop !== null &&
+          savedTop >= vv.offsetTop &&
+          savedTop + elHeight <= vvBottom
+        ) {
+          target.css("top", savedTop + "px");
+          this._savedTopBeforeKeyboard = null;
+        } else if (elTop < vv.offsetTop || elTop + elHeight > vvBottom) {
           if (this._savedTopBeforeKeyboard === null) {
             this._savedTopBeforeKeyboard = elTop;
           }
@@ -22768,9 +22782,6 @@ const floatingPanelController = {
             "top",
             (_kbMaxTop > minTop ? Math.min(newTop, _kbMaxTop) : newTop) + "px",
           );
-        } else if (this._savedTopBeforeKeyboard !== null && !keyboardVisible) {
-          target.css("top", this._savedTopBeforeKeyboard + "px");
-          this._savedTopBeforeKeyboard = null;
         }
       }
     }

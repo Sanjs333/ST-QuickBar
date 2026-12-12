@@ -7535,7 +7535,6 @@ const updateState = {
 };
 
 let _updatePanelRender = null;
-let _stagedNoticeShown = false;
 
 function compareVersions(a, b) {
   const pa = String(a || "")
@@ -7794,24 +7793,6 @@ async function ihCheckForUpdates(options) {
     } catch (e) {}
   }
   return updateState;
-}
-
-function ihNotifyStagedUpdate() {
-  if (updateState.status !== UPDATE_STATUS.STAGED) return;
-  if (_stagedNoticeShown) return;
-  _stagedNoticeShown = true;
-  try {
-    toastr.info(
-      `快捷工具栏 v${updateState.installed} 已下载完成，点此刷新页面生效。`,
-      "新版本已就绪",
-      {
-        timeOut: 12000,
-        extendedTimeOut: 8000,
-        closeButton: true,
-        onclick: () => ihReloadForUpdate(),
-      },
-    );
-  } catch (e) {}
 }
 
 function ihUpdateBarView() {
@@ -27866,7 +27847,7 @@ async function loadSettings() {
   }, 100);
   setTimeout(() => {
     if (getSettings().autoCheckUpdate === false) return;
-    ihCheckForUpdates({ silent: true }).then(() => ihNotifyStagedUpdate());
+    ihCheckForUpdates({ silent: true });
   }, 800);
   if (s.bottomNavMode === undefined) s.bottomNavMode = false;
   bottomNavController.active = !!s.bottomNavMode;

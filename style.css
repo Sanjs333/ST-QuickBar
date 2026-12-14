@@ -162,11 +162,15 @@
 }
 .ih-folder-dropdown-portal {
   position: fixed;
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  min-width: 120px;
-  max-width: 280px;
+  width: max-content;
+  min-width: min(120px, var(--ih-dropdown-width, 100vw));
+  max-width: min(280px, var(--ih-dropdown-width, 100vw));
+  max-height: var(--ih-dropdown-height, 100vh);
+  overflow: auto;
   background-color: var(--SmartThemeBlurTintColor);
   border: 1px solid var(--SmartThemeBorderColor);
   border-radius: 8px;
@@ -182,9 +186,9 @@
 .ih-folder-dropdown-portal.ih-folder-dropdown-vertical {
   flex-direction: column;
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: safe center;
   min-width: 0;
-  max-height: 70vh;
+  max-height: min(70vh, var(--ih-dropdown-height, 100vh));
   overflow-y: auto;
 }
 .ih-folder-dropdown-portal.ih-folder-dropdown-vertical .input-helper-btn {
@@ -194,11 +198,9 @@
 @keyframes ih-dropdown-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
 }
 .input-helper-settings .inline-drawer-header {

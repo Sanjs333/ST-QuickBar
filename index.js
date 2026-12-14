@@ -22464,7 +22464,7 @@ const floatingPanelController = {
         this._expanded = false;
         this._removeOutsideClose();
       } else {
-        own.remove();
+        closeAllFolderDropdowns();
       }
     }
     const after = document.elementFromPoint(ctx.cx, ctx.cy);
@@ -23981,17 +23981,101 @@ function syncToolbarButtonStyles(targetContainer) {
   });
 }
 
+function closeFolderDropdown(el) {
+  el._ihClose?.();
+  el.remove();
+}
+
 function closeAllFolderDropdowns() {
-  const portals = document.querySelectorAll(".ih-folder-dropdown-portal");
-  if (portals.length === 0) return;
-  portals.forEach((el) => el.remove());
+  document
+    .querySelectorAll(".ih-folder-dropdown-portal")
+    .forEach(closeFolderDropdown);
 }
 
 function closeNonPersistFolderDropdowns() {
   const portals = document.querySelectorAll(
     ".ih-folder-dropdown-portal:not(.ih-folder-dropdown-persist)",
   );
-  portals.forEach((el) => el.remove());
+  portals.forEach(closeFolderDropdown);
+}
+
+function trackFolderDropdown(dropdown, button, fromFloating) {
+  const bar = button.closest(
+    fromFloating ? ".ih-floating-panel" : "#input_helper_toolbar",
+  ) || button;
+  const viewport = window.visualViewport;
+  const gap = 0;
+  const margin = 4;
+  const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
+
+  function position() {
+    if (!dropdown.isConnected || !button.isConnected) {
+      closeFolderDropdown(dropdown);
+      return;
+    }
+    const x = (viewport?.offsetLeft ?? 0) + margin;
+    const y = (viewport?.offsetTop ?? 0) + margin;
+    const width = (viewport?.width ?? window.innerWidth) - 2 * margin;
+    const height = (viewport?.height ?? window.innerHeight) - 2 * margin;
+    const rect = bar.getBoundingClientRect();
+    const btn = button.getBoundingClientRect();
+    const left = rect.left - x - gap;
+    const right = x + width - rect.right - gap;
+    const above = rect.top - y - gap;
+    const below = y + height - rect.bottom - gap;
+    const sideWidth = Math.min(width, Math.max(left, right));
+    const verticalHeight = Math.min(height, Math.max(above, below));
+
+    // Measure without the previous placement's constraints before choosing a side.
+    const style = dropdown.style;
+    style.setProperty("--ih-dropdown-width", width + "px");
+    style.setProperty("--ih-dropdown-height", height + "px");
+    const natural = dropdown.getBoundingClientRect();
+    const fitsSide = sideWidth >= natural.width;
+    const fitsVertical = verticalHeight >= natural.height;
+    // When neither fits, keep the larger fraction of the menu visible.
+    let useSide = fromFloating ? fitsSide : !fitsVertical;
+    if (!fitsSide && !fitsVertical) {
+      useSide = sideWidth / natural.width > verticalHeight / natural.height;
+    }
+    if (useSide && !fitsSide) {
+      style.setProperty("--ih-dropdown-width", sideWidth + "px");
+    } else if (!useSide && !fitsVertical) {
+      style.setProperty("--ih-dropdown-height", verticalHeight + "px");
+    }
+    const menu = dropdown.getBoundingClientRect();
+    const openAbove = above >= menu.height || above >= below;
+    const targetX = useSide
+      ? (right >= left ? rect.right + gap : rect.left - gap - menu.width)
+      : btn.left + (btn.width - menu.width) / 2;
+    const targetY = useSide
+      ? btn.top
+      : (openAbove ? rect.top - gap - menu.height : rect.bottom + gap);
+    style.left = clamp(targetX, x, x + width - menu.width) + "px";
+    style.top = clamp(targetY, y, y + height - menu.height) + "px";
+  }
+
+  // Fixed panels can move without resizing when dragged or lifted by the keyboard.
+  const resize = new ResizeObserver(position);
+  resize.observe(bar);
+  resize.observe(dropdown);
+  const form = bar.closest("#send_form");
+  if (form) resize.observe(form);
+  const move = new MutationObserver(position);
+  move.observe(bar, { attributes: true, attributeFilter: ["style", "class"] });
+  const events = new AbortController();
+  const { signal } = events;
+  bar.addEventListener("scroll", position, { capture: true, signal });
+  bar.addEventListener("transitionend", position, { signal });
+  window.addEventListener("resize", position, { signal });
+  viewport?.addEventListener("resize", position, { signal });
+  viewport?.addEventListener("scroll", position, { signal });
+  dropdown._ihClose = () => {
+    resize.disconnect();
+    move.disconnect();
+    events.abort();
+  };
+  position();
 }
 
 function openFolderDropdown(folderBtn, fi, fromFloating) {
@@ -24072,57 +24156,7 @@ function openFolderDropdown(folderBtn, fi, fromFloating) {
   ].forEach((evt) => {
     dropdown[0].addEventListener(evt, (e) => e.stopPropagation(), false);
   });
-  const btnRect = folderBtn[0].getBoundingClientRect();
-  const ddWidth = dropdown.outerWidth();
-  const ddHeight = dropdown.outerHeight();
-  let left, top;
-  if (fromFloating) {
-    const panelEl =
-      floatingPanelController._panelEl && floatingPanelController._panelEl[0];
-    const anchorRect = panelEl ? panelEl.getBoundingClientRect() : btnRect;
-    const spaceLeft = anchorRect.left;
-    const spaceRight = window.innerWidth - anchorRect.right;
-    const canFitRight = spaceRight >= ddWidth + 12;
-    const canFitLeft = spaceLeft >= ddWidth + 12;
-    if (canFitRight && spaceRight >= spaceLeft) {
-      left = anchorRect.right + 6;
-    } else if (canFitLeft) {
-      left = anchorRect.left - ddWidth - 6;
-    } else if (canFitRight) {
-      left = anchorRect.right + 6;
-    } else if (spaceRight >= spaceLeft) {
-      left = window.innerWidth - ddWidth - 4;
-    } else {
-      left = 4;
-    }
-    top = btnRect.top;
-    if (top + ddHeight > window.innerHeight - 4) {
-      top = window.innerHeight - ddHeight - 4;
-    }
-    if (top < 4) {
-      top = 4;
-      if (ddHeight > window.innerHeight - 8) {
-        dropdown.css("max-height", window.innerHeight - 8 + "px");
-        dropdown.css("overflow-y", "auto");
-      }
-    }
-    if (left < 4) left = 4;
-    if (left + ddWidth > window.innerWidth - 4)
-      left = window.innerWidth - ddWidth - 4;
-  } else {
-    left = btnRect.left + btnRect.width / 2 - ddWidth / 2;
-    top = btnRect.top - ddHeight - 6;
-    if (left < 4) left = 4;
-    if (left + ddWidth > window.innerWidth - 4)
-      left = window.innerWidth - ddWidth - 4;
-    if (top < 4) top = btnRect.bottom + 6;
-  }
-  dropdown.css({
-    position: "fixed",
-    left: left + "px",
-    top: top + "px",
-    zIndex: 10001,
-  });
+  trackFolderDropdown(dropdown[0], folderBtn[0], fromFloating);
   historyManager.updateButtons();
   dropdown
     .find("[data-button-key='pagingMode']")
@@ -24196,57 +24230,7 @@ function openCharDropdown(anchorBtn, fromFloating) {
   ].forEach((evt) => {
     dropdown[0].addEventListener(evt, (e) => e.stopPropagation(), false);
   });
-  const btnRect = anchorBtn[0].getBoundingClientRect();
-  const ddWidth = dropdown.outerWidth();
-  const ddHeight = dropdown.outerHeight();
-  let left, top;
-  if (fromFloating) {
-    const panelEl =
-      floatingPanelController._panelEl && floatingPanelController._panelEl[0];
-    const anchorRect = panelEl ? panelEl.getBoundingClientRect() : btnRect;
-    const spaceLeft = anchorRect.left;
-    const spaceRight = window.innerWidth - anchorRect.right;
-    const canFitRight = spaceRight >= ddWidth + 12;
-    const canFitLeft = spaceLeft >= ddWidth + 12;
-    if (canFitRight && spaceRight >= spaceLeft) {
-      left = anchorRect.right + 6;
-    } else if (canFitLeft) {
-      left = anchorRect.left - ddWidth - 6;
-    } else if (canFitRight) {
-      left = anchorRect.right + 6;
-    } else if (spaceRight >= spaceLeft) {
-      left = window.innerWidth - ddWidth - 4;
-    } else {
-      left = 4;
-    }
-    top = btnRect.top;
-    if (top + ddHeight > window.innerHeight - 4) {
-      top = window.innerHeight - ddHeight - 4;
-    }
-    if (top < 4) {
-      top = 4;
-      if (ddHeight > window.innerHeight - 8) {
-        dropdown.css("max-height", window.innerHeight - 8 + "px");
-        dropdown.css("overflow-y", "auto");
-      }
-    }
-    if (left < 4) left = 4;
-    if (left + ddWidth > window.innerWidth - 4)
-      left = window.innerWidth - ddWidth - 4;
-  } else {
-    left = btnRect.left + btnRect.width / 2 - ddWidth / 2;
-    top = btnRect.top - ddHeight - 6;
-    if (left < 4) left = 4;
-    if (left + ddWidth > window.innerWidth - 4)
-      left = window.innerWidth - ddWidth - 4;
-    if (top < 4) top = btnRect.bottom + 6;
-  }
-  dropdown.css({
-    position: "fixed",
-    left: left + "px",
-    top: top + "px",
-    zIndex: 10001,
-  });
+  trackFolderDropdown(dropdown[0], anchorBtn[0], fromFloating);
   generateFaIconProtectionCSS();
   historyManager.updateButtons();
 }

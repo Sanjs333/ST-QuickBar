@@ -316,6 +316,11 @@ const BUTTON_DEFS = {
     icon: "fa-solid fa-rotate",
     text: null,
   },
+  pageReload: {
+    label: "刷新页面",
+    icon: "fa-solid fa-repeat",
+    text: null,
+  },
   chatUndo: {
     label: "撤回删除",
     icon: "fa-solid fa-trash-arrow-up",
@@ -698,6 +703,7 @@ const defaultSettings = {
       k === "editLastMsg" ||
       k === "regenerateReply" ||
       k === "generateSwipe" ||
+      k === "pageReload" ||
       k === "chatUndo" ||
       k === "prevAiMsg" ||
       k === "nextAiMsg" ||
@@ -768,6 +774,7 @@ const shortcutFunctionMap = {
   editLastMsg: doEditLastMsg,
   regenerateReply: doRegenerateReply,
   generateSwipe: doGenerateSwipe,
+  pageReload: () => window.location.reload(),
   chatUndo: () => chatUndoManager.undo(),
   hideManager: openHideManagerPanel,
   findReplace: () => findReplaceController.toggle(),
@@ -5683,6 +5690,7 @@ function getButtonIdFromKey(key) {
     editLastMsg: "input_edit_last_msg_btn",
     regenerateReply: "input_regenerate_reply_btn",
     generateSwipe: "input_generate_swipe_btn",
+    pageReload: "input_page_reload_btn",
     chatUndo: "input_chat_undo_btn",
     hideManager: "input_hide_manager_btn",
     findReplace: "input_find_replace_btn",
@@ -21990,14 +21998,15 @@ const floatingPanelController = {
         ? Math.ceil(size * 2.1 + ph * 2)
         : maxTextWidth;
 
+      el.style.setProperty("font-size", `${Math.max(8, size - 2)}px`, "important");
       el.style.setProperty("box-sizing", "border-box", "important");
       el.style.setProperty("padding", `${pv}px ${ph}px`, "important");
+      el.style.setProperty("line-height", "1.15", "important");
       el.style.setProperty("white-space", "normal", "important");
       el.style.setProperty("overflow-wrap", "anywhere", "important");
       el.style.setProperty("word-break", "break-word", "important");
       el.style.removeProperty("min-width");
       el.style.setProperty("max-width", `${maxWidthForThisBtn}px`, "important");
-      el.style.setProperty("line-height", "1.25", "important");
       el.style.setProperty("text-align", "center", "important");
     }
   },
@@ -24305,7 +24314,7 @@ function applyToolbarButtonSizeTo(container, size) {
   const iconSize = ihResolveIconSize(getSettings().toolbarIconSize, size);
   const pv = Math.max(2, Math.round(size * 0.25));
   const ph = Math.max(4, Math.round(size * 0.5));
-  const textSize = Math.max(8, size - 1);
+  const textSize = Math.max(8, size - 2);
   container
     .querySelectorAll(".input-helper-btn, .custom-symbol-button")
     .forEach((btn) => {
@@ -24318,6 +24327,11 @@ function applyToolbarButtonSizeTo(container, size) {
         (hasIcon ? size : textSize) + "px",
         "important",
       );
+      if (!hasIcon) {
+        btn.style.setProperty("line-height", "1.15", "important");
+      } else {
+        btn.style.removeProperty("line-height");
+      }
       if (shouldNarrow) {
         btn.style.setProperty("letter-spacing", "-1px", "important");
         btn.style.setProperty("padding", "3px", "important");
@@ -28541,6 +28555,12 @@ jQuery(async () => {
       '<button id="input_generate_swipe_btn" class="input-helper-btn" title="生成备选回复"><i class="fa-solid fa-shuffle"></i></button>',
     );
     $("#input_helper_toolbar").append(generateSwipeBtn);
+  }
+  if (!$("#input_page_reload_btn").length) {
+    const pageReloadBtn = $(
+      '<button id="input_page_reload_btn" class="input-helper-btn" title="刷新页面"><i class="fa-solid fa-repeat"></i></button>',
+    );
+    $("#input_helper_toolbar").append(pageReloadBtn);
   }
   if (!$("#input_open_qr_assistant_btn").length) {
     const qrAssistantBtn = $(
